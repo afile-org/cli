@@ -48,7 +48,13 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     const url = new URL(String(input));
     const method = init.method ?? "GET";
     const headers = new Headers(init.headers);
-    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    const framed = headers.get("content-type") === "application/afile-item";
+    let body;
+    if (framed) {
+      const bytes = /** @type {Uint8Array} */ (init.body);
+      const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+      body = { ...JSON.parse(Buffer.from(bytes.subarray(4, 4 + length)).toString("utf8")), content: Buffer.from(bytes.subarray(4 + length)).toString("base64url") };
+    } else body = init.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, path: url.pathname, headers, body });
     const path = url.pathname;
     if (path === "/.well-known/afile")

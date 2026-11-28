@@ -3,7 +3,6 @@
 
 import { open } from "node:fs/promises";
 import { basename, extname } from "node:path";
-import { base64url } from "./api.js";
 import * as core from "./core.js";
 import { UsageError } from "./errors.js";
 import { uuidIn } from "./refs.js";
@@ -179,7 +178,8 @@ export async function saveItem(client, keys, { name, kind, bytes, type, tags = [
   const meta = { name, kind, type: type ?? mediaType(name, bytes), size: bytes.length, sha256: await core.sha256Hex(bytes), tags, note };
   const sealed = await core.sealItem(keys.agentKey, meta, bytes);
   const item = await client.createItem(
-    { wrap: sealed.wrap, wrapped_key: sealed.wrapped_key, meta: sealed.meta, content: base64url(sealed.content), ...(expiresAt ? { expires_at: expiresAt } : {}) },
+    { wrap: sealed.wrap, wrapped_key: sealed.wrapped_key, meta: sealed.meta, ...(expiresAt ? { expires_at: expiresAt } : {}) },
+    sealed.content,
     key,
   );
   return { item, meta };
@@ -212,14 +212,15 @@ export async function updateItem(client, entry, { bytes, meta: changes = {}, exp
   const meta = { ...entry.meta, ...changes };
   /** @type {Record<string, unknown>} */
   const input = { wrap: entry.item.wrap, wrapped_key: entry.item.wrapped_key };
+  let content;
   if (bytes) {
     meta.size = bytes.length;
     meta.sha256 = await core.sha256Hex(bytes);
-    input.content = base64url(await core.sealContent(entry.itemKey, bytes));
+    content = await core.sealContent(entry.itemKey, bytes);
   }
   input.meta = await core.sealMeta(entry.itemKey, meta);
   if (expiresAt !== undefined) input.expires_at = expiresAt;
-  return { item: await client.updateItem(entry.item.id, input, etag), meta };
+  return { item: await client.updateItem(entry.item.id, input, content, etag), meta };
 }
 
 /**
@@ -232,7 +233,8 @@ export async function shareItem(client, entry, { expiresAt, maxUses, key }) {
   const copy = await core.sealShare(meta, bytes);
   const link = await client.share(
     entry.item.id,
-    { meta: copy.meta, content: base64url(copy.content), expires_at: expiresAt, ...(maxUses ? { max_uses: maxUses } : {}) },
+    { meta: copy.meta, expires_at: expiresAt, ...(maxUses ? { max_uses: maxUses } : {}) },
+    copy.content,
     key,
   );
   return { link, url: `${link.url}#${copy.key}`, meta };

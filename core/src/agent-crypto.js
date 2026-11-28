@@ -197,3 +197,26 @@ export async function openShare(key, sealedMeta, sealedBytes) {
   if (raw.length !== 32) throw new Error('This link is missing its key. Copy the whole link, including what follows #.');
   return { meta: await openMeta(raw, sealedMeta), content: sealedBytes && (await openContent(raw, sealedBytes)) };
 }
+
+/**
+ * An upload as raw bytes: a 4-byte big-endian length, that many bytes of JSON fields, then the
+ * sealed contents. Servers stream the contents without decoding them, which keeps uploads cheap.
+ */
+export const ITEM_TYPE = 'application/afile-item';
+
+export function frameItem(fields, content) {
+  const head = encoder.encode(JSON.stringify(fields));
+  const out = new Uint8Array(4 + head.length + content.length);
+  new DataView(out.buffer).setUint32(0, head.length);
+  out.set(head, 4);
+  out.set(content, 4 + head.length);
+  return out;
+}
+
+/** The fields and contents of a framed upload. */
+export function unframeItem(bytes) {
+  if (bytes.length < 4) throw new Error('The upload is too short.');
+  const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  if (length > 65536 || bytes.length < 4 + length) throw new Error('The upload header is damaged.');
+  return { fields: JSON.parse(decoder.decode(bytes.subarray(4, 4 + length))), content: bytes.subarray(4 + length) };
+}

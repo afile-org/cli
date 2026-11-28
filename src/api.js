@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { frameItem, ITEM_TYPE } from "./core.js";
 // The aFile agent storage API, as described in spec/0.1/agent-storage.md.
 
 export const DEFAULT_API = "https://api.afile.sh";
@@ -60,7 +61,7 @@ export const base64url = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, 
 
 /**
  * @typedef {{ base: string, token?: string | null, userAgent: string, fetch?: typeof fetch }} ClientOptions
- * @typedef {{ body?: unknown, query?: Record<string, string | number | undefined | null>, auth?: "required" | "optional", headers?: Record<string, string>, withTag?: boolean, raw?: boolean, origin?: string }} RequestOptions
+ * @typedef {{ body?: unknown, upload?: { fields: Record<string, unknown>, content: Uint8Array }, query?: Record<string, string | number | undefined | null>, auth?: "required" | "optional", headers?: Record<string, string>, withTag?: boolean, raw?: boolean, origin?: string }} RequestOptions
  */
 
 /** @param {ClientOptions} options */
@@ -74,7 +75,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
    * @param {RequestOptions} [options]
    * @returns {Promise<any>}
    */
-  async function request(method, path, { body, query, auth, headers: extra = {}, withTag = false, raw = false, origin } = {}) {
+  async function request(method, path, { body, upload, query, auth, headers: extra = {}, withTag = false, raw = false, origin } = {}) {
     const url = new URL((origin ?? root) + path);
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
@@ -90,7 +91,11 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     if (auth && token) headers.Authorization = `Bearer ${token}`;
     /** @type {BodyInit | undefined} */
     let payload;
-    if (body !== undefined) {
+    if (upload) {
+      // Sealed bytes travel as they are, after their JSON fields, so servers need not decode them.
+      headers["Content-Type"] = ITEM_TYPE;
+      payload = /** @type {BodyInit} */ (/** @type {unknown} */ (frameItem(upload.fields, upload.content)));
+    } else if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       payload = JSON.stringify(body);
     }
@@ -121,6 +126,9 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
       auth: "required",
       headers: { "Idempotency-Key": key },
     });
+  /** @param {string} path @param {Record<string, unknown>} fields @param {Uint8Array} content @param {string} [key] */
+  const postUpload = (path, fields, content, key = randomUUID()) =>
+    request("POST", path, { upload: { fields, content }, auth: "required", headers: { "Idempotency-Key": key } });
 
   return {
     get skillCurrent() {
@@ -144,16 +152,20 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     /** @param {string} item @param {number} [version] */
     content: (item, version) =>
       request("GET", `/v1/items/${id(item)}/content`, { query: { version }, auth: "required", raw: true }),
-    /** @param {Record<string, unknown>} input @param {string} [key] */
-    createItem: (input, key) => post("/v1/items", input, key),
-    /** @param {string} item @param {Record<string, unknown>} input @param {string} etag */
-    updateItem: (item, input, etag) =>
-      request("PUT", `/v1/items/${id(item)}`, { body: input, headers: { "If-Match": etag }, auth: "required" }),
+    /** @param {Record<string, unknown>} fields @param {Uint8Array} content @param {string} [key] */
+    createItem: (fields, content, key) => postUpload("/v1/items", fields, content, key),
+    /** New fields, and new sealed bytes when the contents change. @param {string} item @param {Record<string, unknown>} fields @param {Uint8Array | undefined} content @param {string} etag */
+    updateItem: (item, fields, content, etag) =>
+      request("PUT", `/v1/items/${id(item)}`, {
+        ...(content ? { upload: { fields, content } } : { body: fields }),
+        headers: { "If-Match": etag },
+        auth: "required",
+      }),
     /** @param {string} item @param {string} etag */
     deleteItem: (item, etag) =>
       request("DELETE", `/v1/items/${id(item)}`, { headers: { "If-Match": etag }, auth: "required" }),
-    /** @param {string} item @param {Record<string, unknown>} input @param {string} [key] */
-    share: (item, input, key) => post(`/v1/items/${id(item)}/links`, input, key),
+    /** @param {string} item @param {Record<string, unknown>} fields @param {Uint8Array} content @param {string} [key] */
+    share: (item, fields, content, key) => postUpload(`/v1/items/${id(item)}/links`, fields, content, key),
     /** @param {Record<string, unknown>} input @param {string} [key] */
     receiveLink: (input, key) => post("/v1/receive-links", input, key),
     /** @param {string} [cursor] @param {"open" | "all"} [state] */

@@ -17,6 +17,9 @@ export function openContent(itemKey: Uint8Array, sealedBytes: Uint8Array): Promi
 export function sealItem(agentKey: string, meta: unknown, bytes: Uint8Array): Promise<{ itemKey: Uint8Array; wrap: "agent"; wrapped_key: string; meta: string; content: Uint8Array }>;
 export function sealForReceiver(receivePublic: string, meta: unknown, bytes: Uint8Array): Promise<{ wrap: "receive"; wrapped_key: string; meta: string; content: Uint8Array }>;
 export function sealShare(meta: unknown, bytes: Uint8Array): Promise<{ key: string; meta: string; content: Uint8Array }>;
+export const ITEM_TYPE: string;
+export function frameItem(fields: Record<string, unknown>, content: Uint8Array): Uint8Array;
+export function unframeItem(bytes: Uint8Array): { fields: any; content: Uint8Array };
 export function openShare(key: string, sealedMeta: string, sealedBytes?: Uint8Array): Promise<{ meta: any; content: Uint8Array | undefined }>;
 
 export class VaultError extends Error {
