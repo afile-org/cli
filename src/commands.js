@@ -1,5 +1,6 @@
 // Every command, each taking the context main.js builds.
 
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -961,6 +962,7 @@ export const commands = {
     summary: "Print MCP settings for Claude Code, Gemini CLI or OpenCode",
     about: [
       "Prints the entry that runs avault-mcp, a local MCP server with this agent's storage tools",
+      "For OpenCode it matches the installed version: mcp.avault for 1.x, mcp.servers.avault for 2.x.",
       "(list_items, save_item, get_item, share_item) and, once linked, its asks to your person.",
       "It uses the same token and key as this CLI. Paste it into the host's MCP settings.",
     ],
@@ -972,9 +974,13 @@ export const commands = {
       const env = {};
       for (const name of ["AVAULT_CONFIG_DIR", "AVAULT_API_URL"]) if (ctx.env[name]?.trim()) env[name] = ctx.env[name].trim();
       if (ctx.api !== (await import("./api.js")).DEFAULT_API) env.AVAULT_API_URL = ctx.api;
+      const local = { type: "local", command: [process.execPath, server], ...(Object.keys(env).length ? { environment: env } : {}) };
+      // OpenCode 1.x reads mcp.<name>; 2.x reads mcp.servers.<name>. Match the one installed here.
       const entry =
         host === "opencode"
-          ? { mcp: { servers: { avault: { type: "local", command: [process.execPath, server], ...(Object.keys(env).length ? { environment: env } : {}) } } } }
+          ? openCodeMajor(ctx) === 1
+            ? { mcp: { avault: local } }
+            : { mcp: { servers: { avault: local } } }
           : { mcpServers: { avault: { command: process.execPath, args: [server], ...(Object.keys(env).length ? { env } : {}) } } };
       ctx.printJson(entry);
       if (!ctx.json) ctx.hint(host === "claude" ? "Or add it directly: claude mcp add avault -- " + [process.execPath, server].join(" ") : "Paste this into the host's MCP settings.");
@@ -996,6 +1002,16 @@ export const commands = {
     },
   },
 };
+
+/** The major version of the OpenCode on this machine's PATH, or null when there is none. @param {Context} ctx */
+function openCodeMajor(ctx) {
+  try {
+    const version = execFileSync("opencode", ["--version"], { env: ctx.env, timeout: 5000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return Number(/^(\d+)\./.exec(version.trim())?.[1]) || null;
+  } catch {
+    return null;
+  }
+}
 
 /** How much a link was used. @param {any} link */
 function linkUse(link) {
