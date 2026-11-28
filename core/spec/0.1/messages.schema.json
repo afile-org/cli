@@ -1,0 +1,746 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "aVault Protocol draft 0.1 message shapes",
+  "definitions": {
+    "discovery": {
+      "type": "object",
+      "required": [
+        "versions",
+        "profiles",
+        "operations",
+        "api_base"
+      ],
+      "properties": {
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "api_base": {
+          "type": "string",
+          "pattern": "^https://",
+          "format": "uri"
+        },
+        "private_form_url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+          "format": "uri"
+        },
+        "owner_setup_url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+          "format": "uri"
+        },
+        "provider_info_url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+          "format": "uri"
+        },
+        "mcp_endpoint": {
+          "type": "string",
+          "pattern": "^https://",
+          "format": "uri"
+        },
+        "save_detail_types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "postal_address",
+              "email",
+              "phone",
+              "membership",
+              "secure_note",
+              "api_key",
+              "password",
+              "id_number",
+              "document"
+            ]
+          }
+        },
+        "directory_url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+          "format": "uri"
+        }
+      },
+      "additionalProperties": true,
+      "dependencies": {
+        "mcp_endpoint": {
+          "properties": {
+            "profiles": {
+              "contains": {
+                "const": "mcp-http"
+              },
+              "type": "array"
+            }
+          }
+        },
+        "save_detail_types": {
+          "properties": {
+            "profiles": {
+              "type": "array",
+              "contains": {
+                "enum": [
+                  "save-detail",
+                  "private-save-link"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "mcp-http"
+                },
+                "type": "array"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "mcp_endpoint"
+            ],
+            "properties": {
+              "mcp_endpoint": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "const": "save-detail"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "save_detail_types"
+            ],
+            "properties": {
+              "save_detail_types": {
+                "type": "array"
+              },
+              "operations": {
+                "type": "array",
+                "contains": {
+                  "const": "vault.save_detail"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "const": "private-save-link"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "save_detail_types"
+            ],
+            "properties": {
+              "save_detail_types": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "const": "payment-method-setup"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operations": {
+                "type": "array",
+                "contains": {
+                  "const": "payments.save_method"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "enum": [
+                    "document-upload-form",
+                    "membership-form",
+                    "id-number-form"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "private_form_url"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "const": "order-status"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operations": {
+                "type": "array",
+                "contains": {
+                  "const": "orders.get_status"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "contains": {
+                  "const": "setup-invitation"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operations": {
+                "type": "array",
+                "contains": {
+                  "const": "vault.request_setup"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "addressRequest": {
+      "type": "object",
+      "required": [
+        "operation",
+        "recipient",
+        "order_id",
+        "requested_fields"
+      ],
+      "properties": {
+        "operation": {
+          "const": "orders.set_delivery_address"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requested_fields": {
+          "const": [
+            "postal_address"
+          ]
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^ref://detail/[0-9a-f]{32}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "created": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state",
+        "expires_at",
+        "review_url"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "const": "awaiting_owner"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$"
+        },
+        "review_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "format": "uri"
+        }
+      },
+      "additionalProperties": false
+    },
+    "stateOnly": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "enum": [
+            "awaiting_owner",
+            "authorized",
+            "dispatch_committed",
+            "outcome_unknown",
+            "declined",
+            "canceled",
+            "expired",
+            "failed"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "addressConfirmed": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state",
+        "result",
+        "receipt_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "const": "confirmed"
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "order_id",
+            "delivery_address_status"
+          ],
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "delivery_address_status": {
+              "const": "accepted"
+            }
+          },
+          "additionalProperties": false
+        },
+        "receipt_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": "string"
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "saveRequest": {
+      "type": "object",
+      "required": [
+        "operation",
+        "detail_type"
+      ],
+      "properties": {
+        "operation": {
+          "const": "vault.save_detail"
+        },
+        "detail_type": {
+          "enum": [
+            "postal_address",
+            "email",
+            "phone",
+            "membership",
+            "secure_note",
+            "api_key",
+            "password",
+            "id_number",
+            "document"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "saveConfirmed": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state",
+        "result",
+        "receipt_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "const": "confirmed"
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "detail_status"
+          ],
+          "properties": {
+            "detail_status": {
+              "const": "saved"
+            }
+          },
+          "additionalProperties": false
+        },
+        "receipt_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "paymentSetupRequest": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "payments.save_method"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "orderStatusRequest": {
+      "type": "object",
+      "required": [
+        "operation",
+        "recipient",
+        "order_id"
+      ],
+      "properties": {
+        "operation": {
+          "const": "orders.get_status"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "order_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "orderStatusConfirmed": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state",
+        "result",
+        "receipt_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "const": "confirmed"
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "order_id",
+            "order_status"
+          ],
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+              "maxLength": 128
+            },
+            "order_status": {
+              "enum": [
+                "pending",
+                "processing",
+                "shipped",
+                "delivered",
+                "canceled",
+                "unknown"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "receipt_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "setupRequest": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "vault.request_setup"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "setupConfirmed": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "state",
+        "result",
+        "receipt_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "const": "confirmed"
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "owner_status"
+          ],
+          "properties": {
+            "owner_status": {
+              "const": "ready"
+            }
+          },
+          "additionalProperties": false
+        },
+        "receipt_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "publicIntegration": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "operations"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "assistant",
+            "merchant"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]+$"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "publicDirectory": {
+      "type": "object",
+      "required": [
+        "version",
+        "operations",
+        "integrations"
+      ],
+      "properties": {
+        "version": {
+          "const": "0.1"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "integrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/publicIntegration"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/definitions/discovery"
+    },
+    {
+      "$ref": "#/definitions/addressRequest"
+    },
+    {
+      "$ref": "#/definitions/created"
+    },
+    {
+      "$ref": "#/definitions/stateOnly"
+    },
+    {
+      "$ref": "#/definitions/addressConfirmed"
+    },
+    {
+      "$ref": "#/definitions/error"
+    },
+    {
+      "$ref": "#/definitions/saveRequest"
+    },
+    {
+      "$ref": "#/definitions/paymentSetupRequest"
+    },
+    {
+      "$ref": "#/definitions/saveConfirmed"
+    },
+    {
+      "$ref": "#/definitions/orderStatusRequest"
+    },
+    {
+      "$ref": "#/definitions/orderStatusConfirmed"
+    },
+    {
+      "$ref": "#/definitions/setupRequest"
+    },
+    {
+      "$ref": "#/definitions/setupConfirmed"
+    },
+    {
+      "$ref": "#/definitions/publicDirectory"
+    }
+  ]
+}

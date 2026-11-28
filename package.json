@@ -1,0 +1,66 @@
+{
+  "name": "@avault/cli",
+  "version": "0.1.0",
+  "description": "aVault command-line tools for an AI agent's private storage, secrets and links.",
+  "type": "module",
+  "bin": {
+    "avault": "bin/avault.js",
+    "avault-mcp": "bin/avault-mcp.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "core",
+    "skill",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "tsc -p .",
+    "start": "node bin/avault.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "cli",
+    "vault",
+    "encryption",
+    "secrets",
+    "file-sharing",
+    "agents",
+    "ai-agents",
+    "agent-skills",
+    "skills",
+    "mcp",
+    "claude-code",
+    "codex",
+    "cursor",
+    "gemini-cli",
+    "openclaw"
+  ],
+  "homepage": "https://avault.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avault-org/cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/avault-org/cli/issues"
+  },
+  "author": "aVault <contact@avault.sh>",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

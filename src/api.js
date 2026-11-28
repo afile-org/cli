@@ -1,0 +1,175 @@
+import { randomUUID } from "node:crypto";
+// The aVault agent storage API, as described in spec/0.1/agent-storage.md.
+
+export const DEFAULT_API = "https://api.avault.sh";
+export const DEFAULT_WEB = "https://avault.sh";
+
+/** What each refusal means, in the words the CLI uses when the API gives no detail. */
+const MEANING = /** @type {Record<string, string>} */ ({
+  invalid_request: "aVault could not use that request.",
+  invalid_token: "aVault did not accept this agent's token.",
+  not_found: "Nothing with that id belongs to this agent.",
+  precondition_required: "aVault needs the item's current ETag for this change.",
+  precondition_failed: "The item changed since it was read.",
+  idempotency_conflict: "That --key was already used for a different write.",
+  item_too_large: "That is larger than one item can be.",
+  quota_exceeded: "This agent's storage is full.",
+  receive_key_missing: "This agent has no receive key at aVault.",
+  link_closed: "This link is closed, expired or used up.",
+  invalid_grant: "That vault link is not live at this provider.",
+  not_linked: "This agent is not linked to a person yet.",
+  rate_limited: "Too many requests for now.",
+});
+
+/** What to do next, for the refusals that have one. */
+const NEXT = /** @type {Record<string, string>} */ ({
+  precondition_failed: "Read it again with avault show <item> before deciding whether to retry.",
+  quota_exceeded: "Delete items you no longer need: avault items",
+  receive_key_missing: "Run avault connect --restore with an exported key, or connect a new agent.",
+  link_closed: "Ask whoever sent it for a new link.",
+});
+
+/** A refusal from the API, carrying its problem details. */
+export class ApiError extends Error {
+  /**
+   * @param {number} status
+   * @param {any} problem
+   * @param {string | null} retryAfter
+   */
+  constructor(status, problem, retryAfter) {
+    const code = problem?.code ?? problem?.error ?? null;
+    super(problem?.detail || problem?.title || MEANING[code] || `The API answered ${status}`);
+    this.status = status;
+    this.problem = problem;
+    this.code = code;
+    /** What the API says to do next, printed under the message. */
+    this.next = typeof problem?.next === "string" ? problem.next : (NEXT[code] ?? null);
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** An authenticated call with no token to send. */
+export class NotConnected extends Error {
+  constructor() {
+    super("This agent is not connected to aVault yet.");
+  }
+}
+
+/** Bytes as the base64url the API takes. @param {Uint8Array} bytes */
+export const base64url = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64url");
+
+/**
+ * @typedef {{ base: string, token?: string | null, userAgent: string, fetch?: typeof fetch }} ClientOptions
+ * @typedef {{ body?: unknown, query?: Record<string, string | number | undefined | null>, auth?: "required" | "optional", headers?: Record<string, string>, withTag?: boolean, raw?: boolean, origin?: string }} RequestOptions
+ */
+
+/** @param {ClientOptions} options */
+export function createClient({ base, token = null, userAgent, fetch: send = globalThis.fetch }) {
+  const root = base.replace(/\/+$/, "");
+  let skillCurrent = /** @type {string | null} */ (null);
+
+  /**
+   * @param {string} method
+   * @param {string} path
+   * @param {RequestOptions} [options]
+   * @returns {Promise<any>}
+   */
+  async function request(method, path, { body, query, auth, headers: extra = {}, withTag = false, raw = false, origin } = {}) {
+    const url = new URL((origin ?? root) + path);
+    for (const [key, value] of Object.entries(query ?? {})) {
+      if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
+    }
+    /** @type {Record<string, string>} */
+    const headers = {
+      Accept: raw ? "application/octet-stream" : "application/json",
+      "User-Agent": userAgent,
+      "avault-version": "0.1",
+      ...extra,
+    };
+    if (auth === "required" && !token) throw new NotConnected();
+    if (auth && token) headers.Authorization = `Bearer ${token}`;
+    /** @type {BodyInit | undefined} */
+    let payload;
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body);
+    }
+    const response = await send(url, { method, headers, body: payload, redirect: "error" });
+    skillCurrent = response.headers.get("agent-skill-current") ?? skillCurrent;
+    if (!response.ok) {
+      const text = await response.text();
+      let problem = null;
+      try {
+        problem = text ? JSON.parse(text) : null;
+      } catch {
+        problem = { detail: text.slice(0, 500) };
+      }
+      throw new ApiError(response.status, problem, response.headers.get("retry-after"));
+    }
+    if (raw) return new Uint8Array(await response.arrayBuffer());
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : null;
+    return withTag ? { data, etag: response.headers.get("etag") } : data;
+  }
+
+  const id = (/** @type {string} */ value) => encodeURIComponent(value);
+
+  /** @param {string} path @param {unknown} body @param {string} [key] */
+  const post = (path, body, key = randomUUID()) =>
+    request("POST", path, {
+      body,
+      auth: "required",
+      headers: { "Idempotency-Key": key },
+    });
+
+  return {
+    get skillCurrent() {
+      return skillCurrent;
+    },
+    /** @param {string | undefined} receiveKey */
+    async register(receiveKey) {
+      const { agent, token } = await request("POST", "/v1/agents", { body: receiveKey ? { receive_key: receiveKey } : {} });
+      return { ...agent, token };
+    },
+    discovery: () => request("GET", "/.well-known/avault"),
+    me: () => request("GET", "/v1/me", { auth: "required" }),
+    /** @param {string} receiveKey */
+    setReceiveKey: (receiveKey) => request("PUT", "/v1/me/receive-key", { body: { receive_key: receiveKey }, auth: "required" }),
+    /** @param {string} [cursor] @param {number} [limit] */
+    items: (cursor, limit) => request("GET", "/v1/items", { query: { cursor, limit }, auth: "required" }),
+    /** @param {string} item */
+    item: (item) => request("GET", `/v1/items/${id(item)}`, { auth: "required" }),
+    /** @param {string} item */
+    versions: (item) => request("GET", `/v1/items/${id(item)}/versions`, { auth: "required" }),
+    /** @param {string} item @param {number} [version] */
+    content: (item, version) =>
+      request("GET", `/v1/items/${id(item)}/content`, { query: { version }, auth: "required", raw: true }),
+    /** @param {Record<string, unknown>} input @param {string} [key] */
+    createItem: (input, key) => post("/v1/items", input, key),
+    /** @param {string} item @param {Record<string, unknown>} input @param {string} etag */
+    updateItem: (item, input, etag) =>
+      request("PUT", `/v1/items/${id(item)}`, { body: input, headers: { "If-Match": etag }, auth: "required" }),
+    /** @param {string} item @param {string} etag */
+    deleteItem: (item, etag) =>
+      request("DELETE", `/v1/items/${id(item)}`, { headers: { "If-Match": etag }, auth: "required" }),
+    /** @param {string} item @param {Record<string, unknown>} input @param {string} [key] */
+    share: (item, input, key) => post(`/v1/items/${id(item)}/links`, input, key),
+    /** @param {Record<string, unknown>} input @param {string} [key] */
+    receiveLink: (input, key) => post("/v1/receive-links", input, key),
+    /** @param {string} [cursor] @param {"open" | "all"} [state] */
+    links: (cursor, state) => request("GET", "/v1/links", { query: { cursor, state }, auth: "required" }),
+    /** @param {string} link */
+    closeLink: (link) => request("DELETE", `/v1/links/${id(link)}`, { auth: "required" }),
+    /** @param {string} accessToken */
+    linkPerson: (accessToken) => request("POST", "/v1/me/link", { body: { access_token: accessToken }, auth: "required" }),
+    /** @param {string} escrow */
+    setEscrow: (escrow) => request("PUT", "/v1/me/escrow", { body: { escrow }, auth: "required" }),
+    unlinkPerson: () => request("DELETE", "/v1/me/link", { auth: "required" }),
+    /** A share or receive link at any provider, read without a token. @param {string} origin @param {string} link */
+    publicLink: (origin, link) => request("GET", `/v1/public/links/${id(link)}`, { origin }),
+    /** @param {string} origin @param {string} link */
+    publicContent: (origin, link) => request("GET", `/v1/public/links/${id(link)}/content`, { origin, raw: true }),
+  };
+}
+
+/** @typedef {ReturnType<typeof createClient>} Client */
