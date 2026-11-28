@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
-// The aVault agent storage API, as described in spec/0.1/agent-storage.md.
+// The aFile agent storage API, as described in spec/0.1/agent-storage.md.
 
-export const DEFAULT_API = "https://api.avault.sh";
-export const DEFAULT_WEB = "https://avault.sh";
+export const DEFAULT_API = "https://api.afile.sh";
+export const DEFAULT_WEB = "https://afile.sh";
 
 /** What each refusal means, in the words the CLI uses when the API gives no detail. */
 const MEANING = /** @type {Record<string, string>} */ ({
-  invalid_request: "aVault could not use that request.",
-  invalid_token: "aVault did not accept this agent's token.",
+  invalid_request: "aFile could not use that request.",
+  invalid_token: "aFile did not accept this agent's token.",
   not_found: "Nothing with that id belongs to this agent.",
-  precondition_required: "aVault needs the item's current ETag for this change.",
+  precondition_required: "aFile needs the item's current ETag for this change.",
   precondition_failed: "The item changed since it was read.",
   idempotency_conflict: "That --key was already used for a different write.",
   item_too_large: "That is larger than one item can be.",
   quota_exceeded: "This agent's storage is full.",
-  receive_key_missing: "This agent has no receive key at aVault.",
+  receive_key_missing: "This agent has no receive key at aFile.",
   link_closed: "This link is closed, expired or used up.",
   invalid_grant: "That vault link is not live at this provider.",
   not_linked: "This agent is not linked to a person yet.",
@@ -23,9 +23,9 @@ const MEANING = /** @type {Record<string, string>} */ ({
 
 /** What to do next, for the refusals that have one. */
 const NEXT = /** @type {Record<string, string>} */ ({
-  precondition_failed: "Read it again with avault show <item> before deciding whether to retry.",
-  quota_exceeded: "Delete items you no longer need: avault items",
-  receive_key_missing: "Run avault connect --restore with an exported key, or connect a new agent.",
+  precondition_failed: "Read it again with afile show <item> before deciding whether to retry.",
+  quota_exceeded: "Delete items you no longer need: afile items",
+  receive_key_missing: "Run afile connect --restore with an exported key, or connect a new agent.",
   link_closed: "Ask whoever sent it for a new link.",
 });
 
@@ -51,7 +51,7 @@ export class ApiError extends Error {
 /** An authenticated call with no token to send. */
 export class NotConnected extends Error {
   constructor() {
-    super("This agent is not connected to aVault yet.");
+    super("This agent is not connected to aFile yet.");
   }
 }
 
@@ -83,7 +83,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     const headers = {
       Accept: raw ? "application/octet-stream" : "application/json",
       "User-Agent": userAgent,
-      "avault-version": "0.1",
+      "afile-version": "0.1",
       ...extra,
     };
     if (auth === "required" && !token) throw new NotConnected();
@@ -131,7 +131,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
       const { agent, token } = await request("POST", "/v1/agents", { body: receiveKey ? { receive_key: receiveKey } : {} });
       return { ...agent, token };
     },
-    discovery: () => request("GET", "/.well-known/avault"),
+    discovery: () => request("GET", "/.well-known/afile"),
     me: () => request("GET", "/v1/me", { auth: "required" }),
     /** @param {string} receiveKey */
     setReceiveKey: (receiveKey) => request("PUT", "/v1/me/receive-key", { body: { receive_key: receiveKey }, auth: "required" }),

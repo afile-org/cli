@@ -1,5 +1,5 @@
-// The parts of aVault this CLI shares with the SDK, the MCP adapter and the provider's pages.
-// They live in cli/core, copied from aVault by scripts/split.mjs, so cli/ stands on its own.
+// The parts of aFile this CLI shares with the SDK, the MCP adapter and the provider's pages.
+// They live in cli/core, copied from aFile by scripts/split.mjs, so cli/ stands on its own.
 
 export * from "../core/src/agent-crypto.js";
 export {

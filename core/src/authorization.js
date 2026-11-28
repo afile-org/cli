@@ -127,7 +127,7 @@ export async function registerAgentClient(
       token_endpoint_auth_method: 'none',
       grant_types: ongoing ? ['authorization_code', 'refresh_token'] : ['authorization_code'],
       response_types: ['code'],
-      scope: ongoing ? 'avault.request offline_access' : 'avault.request',
+      scope: ongoing ? 'afile.request offline_access' : 'afile.request',
     }),
   });
   if (
@@ -175,7 +175,7 @@ export async function beginAgentConnection(
     code_challenge_method: 'S256',
     code_challenge: challenge,
   };
-  if (persistent && supportsRenewal(metadata)) parameters.scope = 'avault.request offline_access';
+  if (persistent && supportsRenewal(metadata)) parameters.scope = 'afile.request offline_access';
   for (const [key, value] of Object.entries(parameters)) authorization.searchParams.set(key, value);
   let consumed = false;
   const deadline = Date.now() + 300000;

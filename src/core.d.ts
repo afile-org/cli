@@ -1,5 +1,5 @@
-// Types for the aVault modules the CLI reaches through core.js. Those modules are plain
-// JavaScript checked by aVault's own tests, so the CLI's type check stops at this boundary.
+// Types for the aFile modules the CLI reaches through core.js. Those modules are plain
+// JavaScript checked by aFile's own tests, so the CLI's type check stops at this boundary.
 
 export function toBase64url(bytes: Uint8Array): string;
 export function fromBase64url(text: string): Uint8Array;

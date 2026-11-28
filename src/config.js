@@ -1,16 +1,16 @@
-// Where this machine keeps the agent token aVault issued on connect.
+// Where this machine keeps the agent token aFile issued on connect.
 // One entry per API, so a local development API never borrows the real token.
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
- * A setting from the environment, always named `AVAULT_<NAME>`. Empty when unset.
+ * A setting from the environment, always named `AFILE_<NAME>`. Empty when unset.
  * @param {NodeJS.ProcessEnv} env
  * @param {string} name
  */
 export function setting(env, name) {
-  return env[`AVAULT_${name}`]?.trim() || "";
+  return env[`AFILE_${name}`]?.trim() || "";
 }
 
 /**
@@ -21,8 +21,8 @@ export function setting(env, name) {
 export function configDir(env, home) {
   const chosen = setting(env, "CONFIG_DIR");
   if (chosen) return chosen;
-  if (process.platform === "win32" && env.APPDATA?.trim()) return join(env.APPDATA.trim(), "avault");
-  return join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "avault");
+  if (process.platform === "win32" && env.APPDATA?.trim()) return join(env.APPDATA.trim(), "afile");
+  return join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "afile");
 }
 
 /** @param {NodeJS.ProcessEnv} env @param {string} home */

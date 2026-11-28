@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "aVault Protocol draft 0.1 message shapes",
+  "title": "aFile Protocol draft 0.1 message shapes",
   "definitions": {
     "discovery": {
       "type": "object",

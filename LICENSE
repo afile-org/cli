@@ -1,9 +1,9 @@
-The aVault source code, schemas, tests and configuration are licensed under the
+The aFile source code, schemas, tests and configuration are licensed under the
 Apache License, Version 2.0. See LICENSES/Apache-2.0.txt.
 
 The specification text and project documentation are licensed under Creative
 Commons Attribution 4.0 International. See LICENSES/CC-BY-4.0.txt.
-Attribute the work to the aVault project and identify changes.
+Attribute the work to the aFile project and identify changes.
 
 Third-party dependencies retain their own licenses.
 The provider uses Kazuhiko Arase's QR Code Generator under the MIT license.

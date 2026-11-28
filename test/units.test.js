@@ -22,10 +22,10 @@ test("durations and dates become an end time, within limits", () => {
 
 test("links are recognised from the URL, keeping what follows #", () => {
   const id = "0b6d1c1e-7a52-4c55-9f0e-3b1a2c4d5e6f";
-  assert.deepEqual(storage.parseLink(`https://avault.sh/s/${id}#key`), { origin: "https://avault.sh", kind: "share", id, fragment: "key" });
-  assert.equal(storage.parseLink(`https://avault.sh/r/${id}`)?.kind, "receive");
+  assert.deepEqual(storage.parseLink(`https://afile.sh/s/${id}#key`), { origin: "https://afile.sh", kind: "share", id, fragment: "key" });
+  assert.equal(storage.parseLink(`https://afile.sh/r/${id}`)?.kind, "receive");
   assert.equal(storage.parseLink("report.pdf"), null);
-  assert.equal(storage.parseLink(`https://avault.sh/x/${id}`), null);
+  assert.equal(storage.parseLink(`https://afile.sh/x/${id}`), null);
 });
 
 test("names: items take most text, secrets take environment-variable names", () => {

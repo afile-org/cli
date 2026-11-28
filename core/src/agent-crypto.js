@@ -7,10 +7,10 @@ const subtle = globalThis.crypto.subtle;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const KEY = 'avault-item-key/1';
-const META = 'avault-item-meta/1';
-const CONTENT = 'avault-item-content/1';
-const RECEIVE = 'avault-receive/1';
+const KEY = 'afile-item-key/1';
+const META = 'afile-item-meta/1';
+const CONTENT = 'afile-item-content/1';
+const RECEIVE = 'afile-receive/1';
 
 export function toBase64url(bytes) {
   let binary = '';

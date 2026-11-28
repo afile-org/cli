@@ -27,26 +27,26 @@ const ALIASES = /** @type {Record<string, string>} */ ({
   rm: "delete",
 });
 
-/** The commands of the first aVault CLI, and what each became. */
+/** The commands of the first aFile CLI, and what each became. */
 const RENAMED = /** @type {Record<string, string>} */ ({
-  "host-config": "avault mcp --host <mcp|claude|gemini|opencode>",
-  discover: "avault me --vault <origin>",
-  directory: "avault recipients",
-  "form-link": "avault ask form",
-  "setup-link": "avault ask setup --link",
-  "save-link": "avault ask <type> --link",
-  request: "avault ask address --to <recipient> --order <id>",
-  "request-setup": "avault ask setup",
-  "request-save": "avault ask <type>",
-  "order-status": "avault ask order-status --to <recipient> --order <id>",
-  status: "avault check <ask>",
-  disconnect: "avault unlink",
+  "host-config": "afile mcp --host <mcp|claude|gemini|opencode>",
+  discover: "afile me --vault <origin>",
+  directory: "afile recipients",
+  "form-link": "afile ask form",
+  "setup-link": "afile ask setup --link",
+  "save-link": "afile ask <type> --link",
+  request: "afile ask address --to <recipient> --order <id>",
+  "request-setup": "afile ask setup",
+  "request-save": "afile ask <type>",
+  "order-status": "afile ask order-status --to <recipient> --order <id>",
+  status: "afile check <ask>",
+  disconnect: "afile unlink",
 });
 
 const GLOBAL = {
   json: { type: /** @type {const} */ ("boolean"), help: "Print the API's JSON, for scripts and agents" },
   yes: { type: /** @type {const} */ ("boolean"), short: "y", help: "Answer yes to every prompt" },
-  api: { type: /** @type {const} */ ("string"), hint: "url", help: `Use another aVault API (default ${DEFAULT_API})` },
+  api: { type: /** @type {const} */ ("string"), hint: "url", help: `Use another aFile API (default ${DEFAULT_API})` },
   help: { type: /** @type {const} */ ("boolean"), short: "h", help: "Show help" },
 };
 
@@ -61,7 +61,7 @@ const AGENT_NAMES = /** @type {Record<string, string>} */ ({
 
 /**
  * The agent running this CLI, if one is, from the variables agents set.
- * It leads the User-Agent so aVault can see which agents turn up.
+ * It leads the User-Agent so aFile can see which agents turn up.
  * @param {NodeJS.ProcessEnv} env
  */
 export function detectAgent(env) {
@@ -82,7 +82,7 @@ export function detectAgent(env) {
 /** @param {NodeJS.ProcessEnv} env */
 export function userAgent(env) {
   if (setting(env, "USER_AGENT")) return setting(env, "USER_AGENT");
-  const own = `avault-cli/${VERSION} (+https://github.com/avault-org/cli)`;
+  const own = `afile-cli/${VERSION} (+https://github.com/afile-org/cli)`;
   const agent = detectAgent(env);
   return agent ? `${agent} ${own}` : own;
 }
@@ -129,12 +129,12 @@ export async function main(argv, io = {}) {
   if (!commandName) {
     if (RENAMED[name]) {
       write(stderr, `${c.red(`"${clean(name)}" is now:`)} ${c.bold(RENAMED[name])}`);
-      write(stderr, c.dim("The vault origin comes from avault link, or --vault <origin>."));
+      write(stderr, c.dim("The vault origin comes from afile link, or --vault <origin>."));
       return 2;
     }
     const near = nearest(name, [...Object.keys(commands), ...Object.keys(ALIASES)]);
     write(stderr, `${c.red(`Unknown command "${clean(name)}".`)}${near ? ` Did you mean ${c.bold(near)}?` : ""}`);
-    write(stderr, c.dim("See every command with: avault --help"));
+    write(stderr, c.dim("See every command with: afile --help"));
     return 2;
   }
   const command = commands[commandName];
@@ -146,7 +146,7 @@ export async function main(argv, io = {}) {
     parsed = parseArgs({ args: negativeValues(rest, options), options, allowPositionals: true, strict: true });
   } catch (error) {
     write(stderr, c.red(/** @type {Error} */ (error).message.replace(/\. To specify a positional.*$/s, ".")));
-    write(stderr, c.dim(`See: avault ${commandName} --help`));
+    write(stderr, c.dim(`See: afile ${commandName} --help`));
     return 2;
   }
   const { values: opts, positionals: args } = parsed;
@@ -168,7 +168,7 @@ export async function main(argv, io = {}) {
   const credentials = async () => {
     const saved = await loadCredentials(file, api);
     const fromEnv = setting(env, "TOKEN") || setting(env, "ACCESS_TOKEN");
-    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, vault: saved?.vault, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: setting(env, "TOKEN") ? "AVAULT_TOKEN" : "AVAULT_ACCESS_TOKEN" };
+    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, vault: saved?.vault, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: setting(env, "TOKEN") ? "AFILE_TOKEN" : "AFILE_ACCESS_TOKEN" };
     return saved ? { ...saved, source: tilde(file) } : null;
   };
 
@@ -269,9 +269,9 @@ export async function main(argv, io = {}) {
       const result = await createClient({ base: api, userAgent: agentName, fetch: send }).register(keys.receive_public);
       await remember({ agent_id: result.agent_id, token: result.token, keys, connected_at: new Date().toISOString() });
       const say = primary && !ctx.json ? ctx.out : (/** @type {string} */ line) => write(stderr, line);
-      say(c.green(`Connected this agent to aVault. Agent ${clean(result.agent_id)}.`));
+      say(c.green(`Connected this agent to aFile. Agent ${clean(result.agent_id)}.`));
       say(c.dim(`The token and key are saved in ${tilde(file)}, readable only by you.`));
-      say(c.dim("Without the key its items can't be read again. Keep a copy: avault key --export --out <file>"));
+      say(c.dim("Without the key its items can't be read again. Keep a copy: afile key --export --out <file>"));
       return result;
     },
     async restore(path) {
@@ -279,13 +279,13 @@ export async function main(argv, io = {}) {
       try {
         saved = JSON.parse(await readFile(path, "utf8"));
       } catch {
-        throw new UsageError(`${clean(path)} is not an exported aVault key.`);
+        throw new UsageError(`${clean(path)} is not an exported aFile key.`);
       }
-      if (saved?.format !== "avault-agent-key/1" || !saved.token || !saved.keys?.agent) throw new UsageError(`${clean(path)} is not an exported aVault key.`);
+      if (saved?.format !== "afile-agent-key/1" || !saved.token || !saved.keys?.agent) throw new UsageError(`${clean(path)} is not an exported aFile key.`);
       if (saved.api !== api) throw new UsageError(`This key belongs to ${clean(saved.api)}. Restore it with --api ${clean(saved.api)}.`);
       const me = await createClient({ base: api, token: saved.token, userAgent: agentName, fetch: send }).me();
       if (me.agent_id !== saved.agent_id) throw new Error("The token in that file belongs to another agent. Nothing changed.");
-      if (saved.keys.receive_public && me.receive_key && me.receive_key !== saved.keys.receive_public) ctx.warn("aVault has a different receive key for this agent. New receive links use the one aVault has.");
+      if (saved.keys.receive_public && me.receive_key && me.receive_key !== saved.keys.receive_public) ctx.warn("aFile has a different receive key for this agent. New receive links use the one aFile has.");
       await remember({ agent_id: saved.agent_id, token: saved.token, keys: saved.keys, vault: saved.vault, connected_at: new Date().toISOString() });
       if (!ctx.json) {
         ctx.out(c.green(`Restored agent ${clean(saved.agent_id)} on this machine.`));
@@ -321,7 +321,7 @@ export async function main(argv, io = {}) {
     const code = await command.run(ctx, args, opts);
     const current = ctx.skillCurrent;
     if (!ctx.json && current) await noteNewerSkill(ctx, current);
-    if (setting(env, "ACCESS_TOKEN") && !setting(env, "TOKEN")) ctx.warn("AVAULT_ACCESS_TOKEN is now AVAULT_TOKEN. The old name works for one more release.");
+    if (setting(env, "ACCESS_TOKEN") && !setting(env, "TOKEN")) ctx.warn("AFILE_ACCESS_TOKEN is now AFILE_TOKEN. The old name works for one more release.");
     return typeof code === "number" ? code : 0;
   } catch (error) {
     return report(ctx, stderr, error, commandName);
@@ -395,23 +395,23 @@ function report(ctx, stderr, error, command) {
   }
   if (error instanceof UsageError) {
     say(c.red(error.message));
-    say(c.dim(`See: avault ${command} --help`));
+    say(c.dim(`See: afile ${command} --help`));
     return 2;
   }
   if (error instanceof NotConnected) {
     say(c.red(error.message));
-    say("Run avault connect, or save something with avault save, which connects on the way.");
+    say("Run afile connect, or save something with afile save, which connects on the way.");
     return 1;
   }
   if (error instanceof NotLinked) {
     say(c.red(error.message));
-    say("Link your person's vault with: avault link");
+    say("Link your person's vault with: afile link");
     return 1;
   }
   if (error instanceof VaultError) {
     if (ctx.json) ctx.printJson({ error: { status: error.status, code: error.code } });
     say(`${c.red(vaultMessage(error))} ${c.dim(`(${error.status} ${error.code})`)}`);
-    if (error.status === 401) say("Link again with: avault link");
+    if (error.status === 401) say("Link again with: afile link");
     return 1;
   }
   if (error instanceof ApiError) {
@@ -421,7 +421,7 @@ function report(ctx, stderr, error, command) {
     // What the API says to do next, except for a token it refused: the CLI says that its own way.
     if (error.next && error.status !== 401) say(clean(error.next));
     if (error.status === 401) {
-      say(`aVault did not accept the token from ${ctx.tokenSource ?? "this machine"}. If it was revoked, the person this agent is linked to can check in their vault.`);
+      say(`aFile did not accept the token from ${ctx.tokenSource ?? "this machine"}. If it was revoked, the person this agent is linked to can check in their vault.`);
       say(c.dim("Connecting again would make a separate agent with an empty vault, so it is not a fix."));
     }
     if (error.retryAfter) {
@@ -449,7 +449,7 @@ function vaultMessage(error) {
       access_paused: "Your person has paused this agent's asks.",
       insufficient_scope: "This link can't make that ask.",
       not_found: "Your person's vault has no ask with that id for this agent.",
-      unsupported_recipient: "Your person's vault does not deliver to that recipient. See them with: avault recipients",
+      unsupported_recipient: "Your person's vault does not deliver to that recipient. See them with: afile recipients",
       unsupported_operation: "Your person's vault does not offer that.",
       idempotency_conflict: "That --key was already used for a different ask.",
       rate_limited: "Too many asks for now. Try again in a minute.",
@@ -464,7 +464,7 @@ async function noteNewerSkill(ctx, current) {
   for (const { dir } of plan) {
     const here = await occupant(dir).catch(() => null);
     if (here?.kind === "ours" && here.version && outOfDate(here.version, current)) {
-      ctx.hint(`A newer aVault skill is out (${clean(current)}). Update your agents with: avault add`);
+      ctx.hint(`A newer aFile skill is out (${clean(current)}). Update your agents with: afile add`);
       return;
     }
   }
@@ -472,7 +472,7 @@ async function noteNewerSkill(ctx, current) {
 
 /**
  * Whether a copy of the skill is out of date: any other version than the current one. Versions
- * follow the aVault protocol (0.1.x), so a new one can be lower than an old copy; "older" would
+ * follow the aFile protocol (0.1.x), so a new one can be lower than an old copy; "older" would
  * miss it. @param {string} installed @param {string} current
  */
 export function outOfDate(installed, current) {
@@ -515,10 +515,10 @@ function mainHelp(c) {
   for (const command of Object.values(commands)) (groups[command.group] ??= []).push([command.usage, command.summary]);
   const width = Math.max(...Object.values(commands).map((command) => command.usage.length)) + 3;
   const lines = [
-    `${c.bold("aVault")} gives your AI agent private storage for files, secrets and notes.`,
+    `${c.bold("aFile")} gives your AI agent private storage for files, secrets and notes.`,
     "Keep them encrypted, share one by link, or ask your person for a detail they keep.",
     "",
-    `${c.bold("Usage")}  avault <command> [options]`,
+    `${c.bold("Usage")}  afile <command> [options]`,
   ];
   for (const [group, rows] of Object.entries(groups)) {
     lines.push("", c.bold(group));
@@ -530,16 +530,16 @@ function mainHelp(c) {
     ...optionLines({ ...GLOBAL, version: { short: "v", help: "Show the version" } }),
     "",
     c.bold("Examples"),
-    "  avault connect",
-    "  avault save report.pdf --tag q3",
-    "  avault share report.pdf --expires 1d",
-    "  avault receive --expires 1h",
-    '  printf %s "$OPENAI_API_KEY" | avault secret OPENAI_API_KEY',
-    "  avault run --secret OPENAI_API_KEY -- python agent.py",
-    "  avault ask address --to northline --order 1846",
-    "  avault add",
+    "  afile connect",
+    "  afile save report.pdf --tag q3",
+    "  afile share report.pdf --expires 1d",
+    "  afile receive --expires 1h",
+    '  printf %s "$OPENAI_API_KEY" | afile secret OPENAI_API_KEY',
+    "  afile run --secret OPENAI_API_KEY -- python agent.py",
+    "  afile ask address --to northline --order 1846",
+    "  afile add",
     "",
-    c.dim("https://avault.sh · https://github.com/avault-org/cli"),
+    c.dim("https://afile.sh · https://github.com/afile-org/cli"),
   );
   return lines.join("\n");
 }
@@ -547,7 +547,7 @@ function mainHelp(c) {
 /** @param {string} name @param {import("./output.js").Palette} c */
 function commandHelp(name, c) {
   const command = commands[name];
-  const lines = [`${c.bold("Usage")}  avault ${command.usage} [options]`, "", `${command.summary}.`];
+  const lines = [`${c.bold("Usage")}  afile ${command.usage} [options]`, "", `${command.summary}.`];
   if (command.about?.length) lines.push("", ...command.about);
   lines.push("", c.bold("Options"), ...optionLines({ ...(command.options ?? {}), ...GLOBAL }));
   return lines.join("\n");

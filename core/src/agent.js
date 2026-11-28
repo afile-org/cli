@@ -48,11 +48,11 @@ async function call(fetcher, url, options = {}) {
 export async function discover(origin, { fetcher = fetch } = {}) {
   const url = httpsURL(origin);
   if (url.pathname !== '/' || url.search) throw new Error('Choose a vault origin without a path or query');
-  const data = check('discovery', await call(fetcher, new URL('/.well-known/avault', url)));
+  const data = check('discovery', await call(fetcher, new URL('/.well-known/afile', url)));
   const base = httpsURL(data.api_base, url.origin);
   if (base.search) throw new Error('Invalid API base');
   if (!data.versions.includes('0.1') || !data.profiles.includes('agent-http')) {
-    throw new Error('Vault does not support aVault 0.1 agent-http');
+    throw new Error('Vault does not support aFile 0.1 agent-http');
   }
   const ownerLinks = {};
   for (const field of ['owner_setup_url', 'private_form_url', 'provider_info_url', 'directory_url']) {
@@ -144,7 +144,7 @@ export async function connectVault(origin, { accessToken, fetcher = fetch } = {}
     throw new Error('Connection access token required');
   const base = info.api_base.replace(/\/$/, '');
   async function send(path, method, { body, idempotencyKey } = {}) {
-    const headers = { authorization: 'Bearer ' + accessToken, 'avault-version': '0.1' };
+    const headers = { authorization: 'Bearer ' + accessToken, 'afile-version': '0.1' };
     if (body) headers['content-type'] = 'application/json';
     if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
     return call(fetcher, base + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
@@ -159,7 +159,7 @@ export async function connectVault(origin, { accessToken, fetcher = fetch } = {}
         if (receipt.orderId !== undefined && value.result.order_id !== receipt.orderId)
           throw Error('Unexpected order identifier');
       } else if (!confirmedShapes.some((shape) => conforms(shape, value))) {
-        throw Error('Invalid aVault message: confirmed receipt');
+        throw Error('Invalid aFile message: confirmed receipt');
       }
     } else {
       check('stateOnly', value);

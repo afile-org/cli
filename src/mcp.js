@@ -1,4 +1,4 @@
-// avault-mcp: a local MCP server with this agent's storage, using the same token and key as the
+// afile-mcp: a local MCP server with this agent's storage, using the same token and key as the
 // CLI. It runs on the agent's machine because only this machine holds the key. Asks to the
 // person's vault are offered too once the agent is linked.
 
@@ -28,12 +28,12 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
   const api = (setting(env, "API_URL") || DEFAULT_API).replace(/\/+$/, "");
   const dir = configDir(env, home);
   const agent = userAgent(env);
-  const mcp = new McpServer({ name: "avault", version: VERSION });
+  const mcp = new McpServer({ name: "afile", version: VERSION });
 
   async function session() {
     const saved = await loadCredentials(credentialsFile(env, home), api);
     const token = setting(env, "TOKEN") || saved?.token;
-    if (!token || !saved?.keys) throw new Error("This agent is not connected on this machine. Run avault connect in a terminal first.");
+    if (!token || !saved?.keys) throw new Error("This agent is not connected on this machine. Run afile connect in a terminal first.");
     return { client: createClient({ base: api, token, userAgent: agent, fetch: send }), keys: storage.keysOf(saved), saved };
   }
 
@@ -49,7 +49,7 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
   mcp.registerTool(
     "list_items",
     {
-      description: "List the files, notes and secret names this agent keeps in aVault. Values of secrets are never listed.",
+      description: "List the files, notes and secret names this agent keeps in aFile. Values of secrets are never listed.",
       inputSchema: z.strictObject({ kind: z.enum(["file", "note", "secret"]).optional(), tag: z.string().max(100).optional() }),
       annotations: { readOnlyHint: true },
     },
@@ -67,7 +67,7 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
   mcp.registerTool(
     "save_item",
     {
-      description: "Save text or a local file in this agent's private aVault storage, encrypted on this machine. Give text or path, not both. Names are unique.",
+      description: "Save text or a local file in this agent's private aFile storage, encrypted on this machine. Give text or path, not both. Names are unique.",
       inputSchema: z.strictObject({
         name: z.string().min(1).max(255),
         text: z.string().max(storage.MAX_ITEM).optional(),
@@ -92,14 +92,14 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
     "get_item",
     {
       description:
-        "Read one item by name or id. Text up to 100 KiB comes back as text; anything else needs out, a local path to write it to. Secrets are never returned: run commands with them through avault run.",
+        "Read one item by name or id. Text up to 100 KiB comes back as text; anything else needs out, a local path to write it to. Secrets are never returned: run commands with them through afile run.",
       inputSchema: z.strictObject({ item: z.string().min(1).max(300), out: z.string().min(1).optional() }),
       annotations: { readOnlyHint: true },
     },
     ({ item, out }) =>
       run(async ({ client, keys }) => {
         const entry = await storage.resolve(client, keys, item);
-        if (entry.meta?.kind === "secret") return refuse(`Secrets stay out of the conversation. Use: avault run --secret ${entry.meta.name} -- <command>`);
+        if (entry.meta?.kind === "secret") return refuse(`Secrets stay out of the conversation. Use: afile run --secret ${entry.meta.name} -- <command>`);
         const { bytes, meta } = await storage.readItem(client, entry);
         const warning = entry.item.received ? `${OTHERS}\n\n` : "";
         if (out) {
@@ -124,7 +124,7 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
     ({ item, expires, once }) =>
       run(async ({ client, keys }) => {
         const entry = await storage.resolve(client, keys, item);
-        if (entry.meta?.kind === "secret") return refuse("Secrets can't be shared from MCP. Share it in a terminal with: avault share");
+        if (entry.meta?.kind === "secret") return refuse("Secrets can't be shared from MCP. Share it in a terminal with: afile share");
         const expiresAt = storage.until(expires ?? "1d", { max: 30 * 86400e3 });
         const { link, url } = await storage.shareItem(client, entry, { expiresAt, maxUses: once ? 1 : undefined });
         return reply({ url, expires_at: link.expires_at, max_uses: link.max_uses ?? null });
@@ -145,7 +145,7 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
       return reply(await action(vault));
     } catch (error) {
       const code = error instanceof core.VaultError ? error.code : "connection_required";
-      return refuse(code === "connection_required" ? "Link this agent to your person's vault first: avault link" : code);
+      return refuse(code === "connection_required" ? "Link this agent to your person's vault first: afile link" : code);
     }
   }
   /** @param {(origin: string, options: any) => Promise<any>} lookup */

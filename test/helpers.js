@@ -8,7 +8,7 @@ import { main } from "../src/main.js";
 export const API = "https://vault.test";
 
 /**
- * aVault's storage API in memory, as spec/0.1/agent-storage.md describes it. The CLI tests run
+ * aFile's storage API in memory, as spec/0.1/agent-storage.md describes it. The CLI tests run
  * against this; test/provider.test.js runs the same flows against the real provider.
  */
 export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024 } = {}) {
@@ -51,7 +51,7 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, path: url.pathname, headers, body });
     const path = url.pathname;
-    if (path === "/.well-known/avault")
+    if (path === "/.well-known/afile")
       return json(200, {
         versions: ["0.1"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link"],
         operations: ["vault.save_detail"], api_base: `${API}/v1`, save_detail_types: ["postal_address", "email", "phone", "document"],
@@ -177,7 +177,7 @@ function digest(value) {
 
 /** A temporary home for one test. */
 export async function home() {
-  return mkdtemp(join(tmpdir(), "avault-cli-"));
+  return mkdtemp(join(tmpdir(), "afile-cli-"));
 }
 
 /**
@@ -197,7 +197,7 @@ export async function run(argv, { fetch, home, cwd, stdin, tty = false, env = {}
   const input = Object.assign(Readable.from(stdin === undefined ? [] : [Buffer.from(stdin)]), { isTTY: tty && stdin === undefined });
   Object.assign(out, { isTTY: tty });
   const code = await main(argv, {
-    env: { AVAULT_API_URL: API, AVAULT_CONFIG_DIR: join(home, "config"), AVAULT_POLL_MS: "1", NO_COLOR: "1", ...env },
+    env: { AFILE_API_URL: API, AFILE_CONFIG_DIR: join(home, "config"), AFILE_POLL_MS: "1", NO_COLOR: "1", ...env },
     home,
     cwd: cwd ?? home,
     fetch,

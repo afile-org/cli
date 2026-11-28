@@ -29,9 +29,9 @@ export function requestShape(operation) {
 
 const ajv = new Ajv();
 addFormats(ajv);
-ajv.addSchema(schema, 'avault-wire');
+ajv.addSchema(schema, 'afile-wire');
 const validators = Object.fromEntries(
-  Object.keys(schema.definitions).map((name) => [name, ajv.getSchema('avault-wire#/definitions/' + name)]),
+  Object.keys(schema.definitions).map((name) => [name, ajv.getSchema('afile-wire#/definitions/' + name)]),
 );
 
 export function conforms(shape, value) {
@@ -39,7 +39,7 @@ export function conforms(shape, value) {
 }
 
 export function check(shape, value) {
-  if (!conforms(shape, value)) throw new Error('Invalid aVault message: ' + shape);
+  if (!conforms(shape, value)) throw new Error('Invalid aFile message: ' + shape);
   return value;
 }
 

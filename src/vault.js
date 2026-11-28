@@ -51,7 +51,7 @@ export async function session(origin, file, send) {
   const stored = await core.usableCredential(file, origin);
   if (!stored) throw new NotLinked();
   if (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())
-    throw new NotLinked("The link to your person's vault has expired. Link again with: avault link");
+    throw new NotLinked("The link to your person's vault has expired. Link again with: afile link");
   return { stored, vault: await core.connectVault(origin, { accessToken: stored.accessToken, fetcher: send }) };
 }
 
@@ -65,7 +65,7 @@ export async function unpair(origin, file, send) {
   } catch (error) {
     if (!(error instanceof core.VaultError) || error.status !== 401 || error.code !== "invalid_token") throw error;
     const cleared = await core.clearDisconnectedCredential(file, stored, { requireSameToken: true });
-    if (!cleared) throw new Error("The link changed while ending it. Check it with avault me before trying again.");
+    if (!cleared) throw new Error("The link changed while ending it. Check it with afile me before trying again.");
     return { state: "credential_removed", provider_status: "unconfirmed" };
   }
   await core.clearDisconnectedCredential(file, stored);
@@ -162,14 +162,14 @@ export const ASK_FORMS = ["address", "order-status", "setup", "form", "payment_m
 export async function startAsk(vault, what, opts) {
   const idempotencyKey = opts.key ?? randomUUID();
   if (what === "address") {
-    if (!opts.to || !opts.order) throw new UsageError("Say where and which order: avault ask address --to <recipient> --order <id>");
+    if (!opts.to || !opts.order) throw new UsageError("Say where and which order: afile ask address --to <recipient> --order <id>");
     return {
       view: await vault.requestAddress({ recipient: opts.to, orderId: opts.order, reference: opts.reference, idempotencyKey }),
       ask: { what, operation: "orders.set_delivery_address", recipient: opts.to, order_id: opts.order },
     };
   }
   if (what === "order-status") {
-    if (!opts.to || !opts.order) throw new UsageError("Say where and which order: avault ask order-status --to <recipient> --order <id>");
+    if (!opts.to || !opts.order) throw new UsageError("Say where and which order: afile ask order-status --to <recipient> --order <id>");
     return {
       view: await vault.requestOrderStatus({ recipient: opts.to, orderId: opts.order, idempotencyKey }),
       ask: { what, operation: "orders.get_status", recipient: opts.to, order_id: opts.order },
@@ -192,6 +192,6 @@ export async function publicLink(origin, what, send) {
     if (!owner_setup_url) throw new Error("This vault has no public setup link. Ask your person how they want to connect.");
     return owner_setup_url;
   }
-  if (what === "address" || what === "order-status") throw new UsageError(`ask ${what} needs a linked vault, so your person can approve it. Link first: avault link`);
+  if (what === "address" || what === "order-status") throw new UsageError(`ask ${what} needs a linked vault, so your person can approve it. Link first: afile link`);
   return core.privateSaveLink(origin, what, options);
 }

@@ -23,7 +23,7 @@ export function instructionsForProvider(origin, discovery) {
   if (origin === undefined)
     return [
       'If I want to set up several details, invite me to open My details and choose Set up private details. Let me skip and continue our conversation.',
-      'When a task needs a private detail, ask whether I want to save it in aVault. Tell me which detail the task needs and why. I can open aVault on my phone or computer, choose My details and add the detail.',
+      'When a task needs a private detail, ask whether I want to save it in aFile. Tell me which detail the task needs and why. I can open aFile on my phone or computer, choose My details and add the detail.',
       'Keep private values, documents, recovery keys and merchant setup links out of our chat. Wait for me to tell you when I am done. Saving a detail gives no permission to send it, log into an account or make a purchase.',
       'If you need to use a detail, ask me to complete the step privately or show me a separate approval from a vault tool I have connected. If I decline, stop that step.',
     ].join('\n\n');
@@ -36,7 +36,7 @@ export function instructionsForProvider(origin, discovery) {
     'Use ' +
       base +
       ' as my vault. When a task needs a private detail, ask whether I want to save it there. Keep private values, documents, recovery keys and merchant setup links out of our chat.',
-    'If you have a paired aVault tool for the task, show me its review link and wait for its result. Ask only for details needed for this task.',
+    'If you have a paired aFile tool for the task, show me its review link and wait for its result. Ask only for details needed for this task.',
     discovery.profiles.includes('setup-invitation') &&
       discovery.operations.includes('vault.request_setup') &&
       'If we are paired and I choose general setup, use request_setup when available. I can send a ready reply even if I save nothing. Wait for that reply or for me to continue in chat.',

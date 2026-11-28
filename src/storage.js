@@ -20,7 +20,7 @@ const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 /** The keys saved with this agent's credentials. @param {any} saved @returns {Keys} */
 export function keysOf(saved) {
   const keys = saved?.keys;
-  if (!keys?.agent) throw new Error("This machine has the agent's token but not its key. Restore it with: avault connect --restore <file>");
+  if (!keys?.agent) throw new Error("This machine has the agent's token but not its key. Restore it with: afile connect --restore <file>");
   return { agentKey: keys.agent, receivePrivate: keys.receive_private, receivePublic: keys.receive_public };
 }
 
@@ -73,7 +73,7 @@ export async function resolve(client, keys, ref, { kinds, what = "item" } = {}) 
   const matches = (await everything(client, keys)).filter(
     (entry) => entry.meta?.name === ref && (!kinds || kinds.includes(entry.meta.kind)),
   );
-  if (!matches.length) throw new UsageError(`No ${what} named "${ref}". See them with: avault ${what === "secret" ? "secrets" : "items"}`);
+  if (!matches.length) throw new UsageError(`No ${what} named "${ref}". See them with: afile ${what === "secret" ? "secrets" : "items"}`);
   if (matches.length > 1)
     throw new UsageError(`${matches.length} items are named "${ref}". Say which by id: ${matches.map((m) => m.item.id).join(", ")}`);
   return matches[0];
@@ -192,7 +192,7 @@ export async function readItem(client, entry, version) {
   let itemKey = entry.itemKey;
   if (version !== undefined && version !== entry.item.version) {
     const old = (await client.versions(entry.item.id)).data.find((/** @type {any} */ v) => v.version === version);
-    if (!old) throw new UsageError(`Version ${version} is gone. See the versions kept with: avault show ${entry.item.id} --versions`);
+    if (!old) throw new UsageError(`Version ${version} is gone. See the versions kept with: afile show ${entry.item.id} --versions`);
     itemKey = /** @type {Uint8Array} */ (entry.itemKey);
     meta = await core.openMeta(itemKey, old.meta);
   }
@@ -251,7 +251,7 @@ export function parseLink(text) {
   return { origin: url.origin, kind: match[1] === "s" ? "share" : "receive", id: match[2].toLowerCase(), fragment: url.hash.slice(1) };
 }
 
-/** Download and decrypt a share link, from any aVault provider. @param {import("./api.js").Client} client @param {NonNullable<ReturnType<typeof parseLink>>} link */
+/** Download and decrypt a share link, from any aFile provider. @param {import("./api.js").Client} client @param {NonNullable<ReturnType<typeof parseLink>>} link */
 export async function openSharedLink(client, link) {
   if (link.kind !== "share") throw new UsageError("That is a receive link: it takes files, it has none to download.");
   if (!link.fragment) throw new UsageError("This link is missing its key. Copy the whole link, including what follows #.");

@@ -20,18 +20,18 @@ test("help lists every group in aMessage's layout, and typos get a suggestion", 
   const { fetch } = fakeApi();
   const help = await run(["--help"], { fetch, home: dir });
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /^aVault gives your AI agent private storage for files, secrets and notes\./);
+  assert.match(help.stdout, /^aFile gives your AI agent private storage for files, secrets and notes\./);
   for (const group of ["Storage", "Secrets", "Links", "Your person", "Account", "Agents", "Options", "Examples"]) assert.match(help.stdout, new RegExp(`\\n${group}\\n`));
-  assert.match(help.stdout, /https:\/\/avault\.sh · https:\/\/github\.com\/avault-org\/cli/);
+  assert.match(help.stdout, /https:\/\/afile\.sh · https:\/\/github\.com\/afile-org\/cli/);
   const typo = await run(["shre"], { fetch, home: dir });
   assert.equal(typo.code, 2);
   assert.match(typo.stderr, /Did you mean share\?/);
   const old = await run(["save-link"], { fetch, home: dir });
   assert.equal(old.code, 2);
-  assert.match(old.stderr, /"save-link" is now: avault ask <type> --link/);
+  assert.match(old.stderr, /"save-link" is now: afile ask <type> --link/);
   const bad = await run(["items", "--nope"], { fetch, home: dir });
   assert.equal(bad.code, 2);
-  assert.match(bad.stderr, /See: avault items --help/);
+  assert.match(bad.stderr, /See: afile items --help/);
   assert.equal((await run(["--version"], { fetch, home: dir })).stdout.trim(), "0.1.0");
 });
 
@@ -47,10 +47,10 @@ test("connect makes a key here, saves it readable only by you, and says so once"
   assert.match(again.stdout, /Already connected as agent/);
   const me = await cli(["me"]);
   assert.match(me.stdout, /Storage\s+0 B of 1 GiB · 0 items · 0 open links/);
-  assert.match(me.stdout, /Person\s+not linked \(avault link\)/);
+  assert.match(me.stdout, /Person\s+not linked \(afile link\)/);
 });
 
-test("save, items, show and get keep only ciphertext at aVault", async () => {
+test("save, items, show and get keep only ciphertext at aFile", async () => {
   const { api, dir, cli } = await agent();
   const body = "Quarterly report: revenue up. Marker " + Math.random();
   await writeFile(join(dir, "report.txt"), body);
@@ -58,8 +58,8 @@ test("save, items, show and get keep only ciphertext at aVault", async () => {
   assert.equal(saved.code, 0, saved.stderr);
   assert.match(saved.stdout, /^Saved\.\nreport\.txt/);
   const stored = [...api.items.values()][0];
-  assert.ok(!stored.content.toString("latin1").includes("Quarterly"), "the content reached aVault in the clear");
-  assert.ok(!stored.meta.includes("report"), "the name reached aVault in the clear");
+  assert.ok(!stored.content.toString("latin1").includes("Quarterly"), "the content reached aFile in the clear");
+  assert.ok(!stored.meta.includes("report"), "the name reached aFile in the clear");
   for (const request of api.requests) assert.ok(!JSON.stringify(request.body ?? "").includes("board"));
 
   const items = await cli(["items"]);
@@ -74,7 +74,7 @@ test("save, items, show and get keep only ciphertext at aVault", async () => {
   assert.equal(await readFile(join(dir, "copy.txt"), "utf8"), body);
   const clash = await cli(["save", "report.txt"]);
   assert.equal(clash.code, 2);
-  assert.match(clash.stderr, /already here\. Save a new version with: avault update/);
+  assert.match(clash.stderr, /already here\. Save a new version with: afile update/);
   const json = JSON.parse((await cli(["items", "--json"])).stdout);
   assert.equal(json.data[0].decrypted.name, "report.txt");
   assert.equal(json.data[0].wrapped_key, undefined);
@@ -222,7 +222,7 @@ test("an exported key restores the same agent on a new machine", async () => {
   assert.equal((await run(["get", "a.txt"], { fetch: api.fetch, home: elsewhere })).stdout, "kept");
   const out = await cli(["logout", "--yes"]);
   assert.match(out.stdout, /Forgot the token and key\./);
-  assert.match((await cli(["items"])).stderr, /not connected to aVault yet/);
+  assert.match((await cli(["items"])).stderr, /not connected to aFile yet/);
 });
 
 test("--json prints the API's view; errors stay on stderr with a reason", async () => {
@@ -236,7 +236,7 @@ test("--json prints the API's view; errors stay on stderr with a reason", async 
   assert.match(unknown.stderr, /No item named "nope"/);
   const refused = await run(["items"], { fetch: fakeApi().fetch, home: dir });
   assert.equal(refused.code, 1);
-  assert.match(refused.stderr, /aVault did not accept the token from ~\/config\/credentials\.json/);
+  assert.match(refused.stderr, /aFile did not accept the token from ~\/config\/credentials\.json/);
 });
 
 test("ask works before linking with the vault's public link, and says how to track it", async () => {
@@ -244,7 +244,7 @@ test("ask works before linking with the vault's public link, and says how to tra
   const asked = await cli(["ask", "postal_address"]);
   assert.equal(asked.code, 0, asked.stderr);
   assert.match(asked.stdout, /^https:\/\/vault\.test\/save\/postal_address\n/);
-  assert.match(asked.stdout, /Link your person to track asks: avault link/);
+  assert.match(asked.stdout, /Link your person to track asks: afile link/);
   const address = await cli(["ask", "address", "--to", "northline", "--order", "1846"]);
   assert.equal(address.code, 2);
   assert.match(address.stderr, /needs a linked vault/);
@@ -253,18 +253,18 @@ test("ask works before linking with the vault's public link, and says how to tra
   assert.match((await cli(["asks"])).stdout, /No asks yet\./);
 });
 
-test("mcp prints a host entry for avault-mcp; add installs the skill where agents read it", async () => {
+test("mcp prints a host entry for afile-mcp; add installs the skill where agents read it", async () => {
   const { cli, dir } = await agent();
   const claude = JSON.parse((await cli(["mcp", "--host", "claude", "--json"])).stdout);
-  assert.match(claude.mcpServers.avault.args[0], /bin\/avault-mcp\.js$/);
-  assert.equal(claude.mcpServers.avault.env.AVAULT_API_URL, API);
+  assert.match(claude.mcpServers.afile.args[0], /bin\/afile-mcp\.js$/);
+  assert.equal(claude.mcpServers.afile.env.AFILE_API_URL, API);
   const opencode = JSON.parse((await cli(["mcp", "--host", "opencode", "--json"])).stdout);
-  assert.equal(opencode.mcp.servers.avault.type, "local");
+  assert.equal(opencode.mcp.servers.afile.type, "local");
   const offline = async () => new Response("", { status: 503 });
   const added = await run(["add", "--agent", "claude-code"], { fetch: offline, home: dir });
   assert.equal(added.code, 0, added.stderr);
-  const skill = await readFile(join(dir, ".claude", "skills", "avault", "SKILL.md"), "utf8");
-  assert.match(skill, /^---\nname: avault\n/);
+  const skill = await readFile(join(dir, ".claude", "skills", "afile", "SKILL.md"), "utf8");
+  assert.match(skill, /^---\nname: afile\n/);
   const removed = await run(["remove", "--agent", "claude-code", "--yes"], { fetch: offline, home: dir });
   assert.match(removed.stdout, /Removed\./);
 });
