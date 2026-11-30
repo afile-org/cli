@@ -199,7 +199,7 @@ export async function main(argv, io = {}) {
     c,
     width: Math.min(Math.max(stdout.columns || 80, 40), 100),
     userAgent: agentName,
-    agentName: AGENT_NAMES[detectAgent(env) ?? ""] ?? "My assistant",
+    agentName: AGENT_NAMES[detectAgent(env) ?? ""] ?? "My agent",
     get tokenSource() {
       return tokenSource;
     },

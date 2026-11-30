@@ -17,7 +17,7 @@ export function registerVaultTools(
     mcp.registerTool(
       'public_directory',
       {
-        description: 'Look up available actions and publicly listed assistants and merchants at the owner’s vault. An empty integration list means no names are published. Each use of a private detail needs its own authorization.',
+        description: 'Look up available actions and publicly listed agents and merchants at the owner’s vault. An empty integration list means no names are published. Each use of a private detail needs its own authorization.',
         inputSchema: z.strictObject({}),
         annotations: { readOnlyHint: true },
       },

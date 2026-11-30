@@ -29,7 +29,7 @@ export async function login(
   if (name !== undefined) {
     validateAgentName(name);
     if (!file || clientId !== undefined || redirectUri !== undefined)
-      throw Error('Choose a named assistant or a registered client ID and callback.');
+      throw Error('Choose a named agent or a registered client ID and callback.');
   } else if (!clientId || !redirectUri) throw Error('A registered client ID and callback are required.');
   let accept, callback, state, timer;
   const received = new Promise((resolve) => {

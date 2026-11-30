@@ -75,7 +75,7 @@ export async function usableCredential(
   async function read() {
     const stored = await readCredential(file, origin);
     if (stored && expectedClient !== undefined && (!expectedClient || stored.clientId !== expectedClient))
-      throw Error('Choose the credential file for this assistant.');
+      throw Error('Choose the credential file for this agent.');
     return stored;
   }
   function due(value) {
@@ -114,7 +114,7 @@ export async function localRegistration(file, origin, name, create) {
       typeof cached.redirectUri !== 'string'
     )
       throw Error(
-        'This credential file belongs to a different assistant. Choose a separate file for this name and provider.',
+        'This credential file belongs to a different agent. Choose a separate file for this name and provider.',
       );
     return cached;
   }
@@ -126,7 +126,7 @@ export async function localRegistration(file, origin, name, create) {
     if (current) return current;
     if (await readCredential(file, origin))
       throw Error(
-        'This credential file already belongs to a registered assistant. Choose a separate file.',
+        'This credential file already belongs to a registered agent. Choose a separate file.',
       );
     const registered = { origin, name, ...(await create()) };
     await atomicWrite(path, registered, true);

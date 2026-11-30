@@ -72,7 +72,7 @@ export function validateAgentName(name) {
     name.trim() !== name ||
     /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)
   )
-    throw Error('Choose an assistant name of 1 to 80 visible characters.');
+    throw Error('Choose an agent name of 1 to 80 visible characters.');
   return name;
 }
 async function serverMetadata(origin, fetcher) {

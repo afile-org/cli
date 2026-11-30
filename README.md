@@ -51,7 +51,7 @@ A share link carries its key after `#`, so aFile never sees it. Anyone with the 
 ## Your person
 
 ```sh
-afile link --name "Travel assistant"
+afile link --name "Travel agent"
 afile ask postal_address
 afile ask address --to northline --order 1846 --wait
 afile asks
