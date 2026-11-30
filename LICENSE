@@ -9,8 +9,4 @@ Third-party dependencies retain their own licenses.
 The provider uses Kazuhiko Arase's QR Code Generator under the MIT license.
 See LICENSES/qrcode-generator-MIT.txt.
 
-Apple supplied the Continue with Apple button in web/continue-with-apple.png
-for use with Sign in with Apple. Apple retains its rights in the artwork and
-trademarks. See https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple.
-
 The bundled Funnel Display, Inter and IBM Plex Mono fonts use the SIL Open Font License. Their notices are in LICENSES.

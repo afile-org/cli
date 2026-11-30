@@ -1,6 +1,6 @@
 {
   "name": "@afile/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "aFile command-line tools for an AI agent's private storage, secrets and links.",
   "type": "module",
   "bin": {

@@ -574,7 +574,7 @@ export const commands = {
   ask: {
     group: "Your person",
     usage: "ask <detail>",
-    summary: "Ask your person to save, share or deliver a detail they keep",
+    summary: "Ask your person to save, share or deliver a detail they keep · self-hosted vault only (--vault)",
     about: [
       "Your person decides in their own vault; this agent reads the outcome, never the detail itself.",
       "  ask address --to <recipient> --order <id>    deliver their address for an order",
@@ -624,7 +624,7 @@ export const commands = {
   asks: {
     group: "Your person",
     usage: "asks",
-    summary: "List this agent's asks and where each stands",
+    summary: "List this agent's asks and where each stands · self-hosted vault only (--vault)",
     options: vaultOption,
     async run(ctx, _args, opts) {
       const origin = await vaultOf(ctx, opts);
@@ -655,7 +655,7 @@ export const commands = {
   check: {
     group: "Your person",
     usage: "check <ask>",
-    summary: "Read one ask, or wait for the decision with --wait",
+    summary: "Read one ask, or wait for the decision with --wait · self-hosted vault only (--vault)",
     options: { wait: { type: "boolean", help: "Wait until your person decides" }, ...vaultOption },
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");
@@ -675,7 +675,7 @@ export const commands = {
   cancel: {
     group: "Your person",
     usage: "cancel <ask>",
-    summary: "Cancel an ask that is still waiting",
+    summary: "Cancel an ask that is still waiting · self-hosted vault only (--vault)",
     options: vaultOption,
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");
@@ -690,7 +690,7 @@ export const commands = {
   recipients: {
     group: "Your person",
     usage: "recipients",
-    summary: "List the merchants your person's vault can deliver to",
+    summary: "List the merchants your person's vault can deliver to · self-hosted vault only (--vault)",
     options: vaultOption,
     async run(ctx, _args, opts) {
       const directory = await core.getPublicDirectory(await vaultOf(ctx, opts), { fetcher: ctx.fetch });
@@ -764,7 +764,7 @@ export const commands = {
   link: {
     group: "Account",
     usage: "link",
-    summary: "Get a link that lets your person see and manage this agent",
+    summary: "Get a link that lets your person see and manage this agent · self-hosted vault only (--vault)",
     about: [
       "Prints an address for your person to open. They check this agent's name, choose how long it may",
       "ask, and approve it in their vault; the command waits until they decide. Once linked, your person",
@@ -819,7 +819,7 @@ export const commands = {
   unlink: {
     group: "Account",
     usage: "unlink",
-    summary: "End the link to your person's vault",
+    summary: "End the link to your person's vault · self-hosted vault only (--vault)",
     about: ["Ends it at the vault and forgets it here. Asks still waiting stay where they are."],
     options: vaultOption,
     async run(ctx, _args, opts) {

@@ -32,7 +32,7 @@ test("help lists every group in aMessage's layout, and typos get a suggestion", 
   const bad = await run(["items", "--nope"], { fetch, home: dir });
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /See: afile items --help/);
-  assert.equal((await run(["--version"], { fetch, home: dir })).stdout.trim(), "0.1.0");
+  assert.equal((await run(["--version"], { fetch, home: dir })).stdout.trim(), "0.1.1");
 });
 
 test("connect makes a key here, saves it readable only by you, and says so once", async () => {
