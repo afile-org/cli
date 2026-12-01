@@ -11,7 +11,7 @@ import { agents, occupant, targets } from "./agents.js";
 import { ApiError, createClient, DEFAULT_API, DEFAULT_WEB, NotConnected } from "./api.js";
 import { commands, UsageError } from "./commands.js";
 import { configDir, credentialsFile, forgetCredentials, loadCredentials, saveCredentials, setting } from "./config.js";
-import { VaultError } from "./core.js";
+import { ServerError } from "./core.js";
 import { NotLinked } from "./errors.js";
 import { clean, palette } from "./output.js";
 import { keyFingerprint, newKeys } from "./storage.js";
@@ -29,8 +29,8 @@ const ALIASES = /** @type {Record<string, string>} */ ({
 
 /** The commands of the first aFile CLI, and what each became. */
 const RENAMED = /** @type {Record<string, string>} */ ({
-  "host-config": "afile mcp --host <mcp|claude|gemini|opencode>",
-  discover: "afile me --vault <origin>",
+  "host-config": "afile mcp --print --host <mcp|claude|gemini|opencode>",
+  discover: "afile me --server <origin>",
   directory: "afile recipients",
   "form-link": "afile ask form",
   "setup-link": "afile ask setup --link",
@@ -116,7 +116,10 @@ export async function main(argv, io = {}) {
 
   const { name, rest } = splitCommand(argv);
   if (!name) {
-    if (rest.includes("--version") || rest.includes("-v")) return write(stdout, VERSION), 0;
+    if (rest.includes("--version") || rest.includes("-v")) {
+      write(stdout, VERSION);
+      return 0;
+    }
     write(rest.length && !rest.some((arg) => arg === "-h" || arg === "--help") ? stderr : stdout, mainHelp(c));
     return rest.length && !rest.some((arg) => arg === "-h" || arg === "--help") ? 2 : 0;
   }
@@ -129,7 +132,7 @@ export async function main(argv, io = {}) {
   if (!commandName) {
     if (RENAMED[name]) {
       write(stderr, `${c.red(`"${clean(name)}" is now:`)} ${c.bold(RENAMED[name])}`);
-      write(stderr, c.dim("The vault origin comes from afile link, or --vault <origin>."));
+      write(stderr, c.dim("The server origin comes from afile link, or --server <origin>."));
       return 2;
     }
     const near = nearest(name, [...Object.keys(commands), ...Object.keys(ALIASES)]);
@@ -150,7 +153,10 @@ export async function main(argv, io = {}) {
     return 2;
   }
   const { values: opts, positionals: args } = parsed;
-  if (opts.help) return write(stdout, commandHelp(commandName, c)), 0;
+  if (opts.help) {
+    write(stdout, commandHelp(commandName, c));
+    return 0;
+  }
 
   const home = io.home ?? homedir();
   const api = (opts.api || setting(env, "API_URL") || DEFAULT_API).replace(/\/+$/, "");
@@ -168,7 +174,7 @@ export async function main(argv, io = {}) {
   const credentials = async () => {
     const saved = await loadCredentials(file, api);
     const fromEnv = setting(env, "TOKEN") || setting(env, "ACCESS_TOKEN");
-    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, vault: saved?.vault, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: setting(env, "TOKEN") ? "AFILE_TOKEN" : "AFILE_ACCESS_TOKEN" };
+    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, server: saved?.server, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: setting(env, "TOKEN") ? "AFILE_TOKEN" : "AFILE_ACCESS_TOKEN" };
     return saved ? { ...saved, source: tilde(file) } : null;
   };
 
@@ -286,17 +292,17 @@ export async function main(argv, io = {}) {
       const me = await createClient({ base: api, token: saved.token, userAgent: agentName, fetch: send }).me();
       if (me.agent_id !== saved.agent_id) throw new Error("The token in that file belongs to another agent. Nothing changed.");
       if (saved.keys.receive_public && me.receive_key && me.receive_key !== saved.keys.receive_public) ctx.warn("aFile has a different receive key for this agent. New receive links use the one aFile has.");
-      await remember({ agent_id: saved.agent_id, token: saved.token, keys: saved.keys, vault: saved.vault, connected_at: new Date().toISOString() });
+      await remember({ agent_id: saved.agent_id, token: saved.token, keys: saved.keys, server: saved.server, connected_at: new Date().toISOString() });
       if (!ctx.json) {
         ctx.out(c.green(`Restored agent ${clean(saved.agent_id)} on this machine.`));
         ctx.out(c.dim(`Key ${await keyFingerprint(saved.keys.agent)}, saved in ${tilde(file)}.`));
       }
       return saved;
     },
-    async saveVault(origin) {
+    async saveServer(origin) {
       const saved = await loadCredentials(file, api);
       if (!saved) return;
-      await saveCredentials(file, api, { ...saved, vault: origin });
+      await saveCredentials(file, api, { ...saved, server: origin });
     },
     async forget() {
       return forgetCredentials(file, api);
@@ -344,7 +350,7 @@ export async function main(argv, io = {}) {
  *   credentials: () => Promise<any>,
  *   connect: (options?: { primary?: boolean }) => Promise<any>,
  *   restore: (path: string) => Promise<any>,
- *   saveVault: (origin: string | undefined) => Promise<void>,
+ *   saveServer: (origin: string | undefined) => Promise<void>,
  *   forget: () => Promise<boolean>,
  *   client: (options?: { connect?: boolean, required?: boolean }) => Promise<import("./api.js").Client>,
  * }} Context
@@ -405,12 +411,12 @@ function report(ctx, stderr, error, command) {
   }
   if (error instanceof NotLinked) {
     say(c.red(error.message));
-    say("Link your person's vault with: afile link");
+    say("Link your person's aFile server with: afile link");
     return 1;
   }
-  if (error instanceof VaultError) {
+  if (error instanceof ServerError) {
     if (ctx.json) ctx.printJson({ error: { status: error.status, code: error.code } });
-    say(`${c.red(vaultMessage(error))} ${c.dim(`(${error.status} ${error.code})`)}`);
+    say(`${c.red(serverMessage(error))} ${c.dim(`(${error.status} ${error.code})`)}`);
     if (error.status === 401) say("Link again with: afile link");
     return 1;
   }
@@ -421,8 +427,8 @@ function report(ctx, stderr, error, command) {
     // What the API says to do next, except for a token it refused: the CLI says that its own way.
     if (error.next && error.status !== 401) say(clean(error.next));
     if (error.status === 401) {
-      say(`aFile did not accept the token from ${ctx.tokenSource ?? "this machine"}. If it was revoked, the person this agent is linked to can check in their vault.`);
-      say(c.dim("Connecting again would make a separate agent with an empty vault, so it is not a fix."));
+      say(`aFile did not accept the token from ${ctx.tokenSource ?? "this machine"}. If it was revoked, the person this agent is linked to can check in aFile.`);
+      say(c.dim("Connecting again would make a separate agent with empty storage, so it is not a fix."));
     }
     if (error.retryAfter) {
       const seconds = Number(error.retryAfter);
@@ -441,19 +447,19 @@ function report(ctx, stderr, error, command) {
   return 1;
 }
 
-/** What a refusal from the person's vault means. @param {VaultError} error */
-function vaultMessage(error) {
+/** What a refusal from the person's aFile server means. @param {ServerError} error */
+function serverMessage(error) {
   return (
     /** @type {Record<string, string>} */ ({
-      invalid_token: "Your person's vault no longer accepts this agent's link.",
+      invalid_token: "Your person's aFile server no longer accepts this agent's link.",
       access_paused: "Your person has paused this agent's asks.",
       insufficient_scope: "This link can't make that ask.",
-      not_found: "Your person's vault has no ask with that id for this agent.",
-      unsupported_recipient: "Your person's vault does not deliver to that recipient. See them with: afile recipients",
-      unsupported_operation: "Your person's vault does not offer that.",
+      not_found: "Your person's aFile server has no ask with that id for this agent.",
+      unsupported_recipient: "Your person's aFile server does not deliver to that recipient. See them with: afile recipients",
+      unsupported_operation: "Your person's aFile server does not offer that.",
       idempotency_conflict: "That --key was already used for a different ask.",
       rate_limited: "Too many asks for now. Try again in a minute.",
-    })[error.code] ?? "Your person's vault refused that."
+    })[error.code] ?? "Your person's aFile server refused that."
   );
 }
 
@@ -499,9 +505,9 @@ function nearest(word, candidates) {
   return best && best.d <= 2 ? best.name : null;
 }
 
-/** @param {Record<string, { short?: string, hint?: string, help: string }>} options */
+/** @param {Record<string, { short?: string, hint?: string, help: string, hidden?: boolean }>} options */
 function optionLines(options) {
-  const rows = Object.entries(options).map(([name, o]) => [
+  const rows = Object.entries(options).filter(([, o]) => !o.hidden).map(([name, o]) => [
     `${o.short ? `-${o.short}, ` : ""}--${name}${o.hint ? ` <${o.hint}>` : ""}`,
     o.help,
   ]);
@@ -512,7 +518,10 @@ function optionLines(options) {
 /** @param {import("./output.js").Palette} c */
 function mainHelp(c) {
   const groups = /** @type {Record<string, string[][]>} */ ({});
-  for (const command of Object.values(commands)) (groups[command.group] ??= []).push([command.usage, command.summary]);
+  for (const command of Object.values(commands)) {
+    groups[command.group] ??= [];
+    groups[command.group].push([command.usage, command.summary]);
+  }
   const width = Math.max(...Object.values(commands).map((command) => command.usage.length)) + 3;
   const lines = [
     `${c.bold("aFile")} gives your AI agent private storage for files, secrets and notes.`,

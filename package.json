@@ -1,7 +1,7 @@
 {
   "name": "@afile/cli",
-  "version": "0.1.1",
-  "description": "aFile command-line tools for an AI agent's private storage, secrets and links.",
+  "version": "0.2.0",
+  "description": "Private storage for AI agents: files, secrets and notes, encrypted. aFile's command-line tools and local MCP server.",
   "type": "module",
   "bin": {
     "afile": "bin/afile.js",
@@ -13,11 +13,14 @@
     "core",
     "skill",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
     "check": "tsc -p .",
+    "lint": "biome lint .",
+    "gate": "npm run lint && npm run check && npm test",
     "start": "node bin/afile.js"
   },
   "engines": {
@@ -25,7 +28,6 @@
   },
   "keywords": [
     "cli",
-    "vault",
     "encryption",
     "secrets",
     "file-sharing",
@@ -48,8 +50,8 @@
   "bugs": {
     "url": "https://github.com/afile-org/cli/issues"
   },
-  "author": "aFile <contact@afile.sh>",
-  "license": "Apache-2.0",
+  "author": "aFile, part of aGroup <contact@afile.sh>",
+  "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "ajv": "^8.17.1",
@@ -57,6 +59,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.4",
     "@types/node": "^22.10.0",
     "typescript": "5.9.3"
   },

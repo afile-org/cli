@@ -129,7 +129,7 @@ export function mediaType(name, bytes) {
 
 /** A name that is safe to show and to save under. @param {string} name */
 export function checkName(name) {
-  if (!name || name.length > 255 || name === "." || name === ".." || /[\/\\\x00-\x1f\x7f]/.test(name))
+  if (!name || name.length > 255 || name === "." || name === ".." || /[/\\\x00-\x1f\x7f]/.test(name))
     throw new UsageError(`"${name}" can't be an item name. Use up to 255 characters, without slashes.`);
   return name;
 }
@@ -253,15 +253,15 @@ export function parseLink(text) {
   return { origin: url.origin, kind: match[1] === "s" ? "share" : "receive", id: match[2].toLowerCase(), fragment: url.hash.slice(1) };
 }
 
-/** Download and decrypt a share link, from any aFile provider. @param {import("./api.js").Client} client @param {NonNullable<ReturnType<typeof parseLink>>} link */
+/** Download and decrypt a share link, from any aFile server. @param {import("./api.js").Client} client @param {NonNullable<ReturnType<typeof parseLink>>} link */
 export async function openSharedLink(client, link) {
   if (link.kind !== "share") throw new UsageError("That is a receive link: it takes files, it has none to download.");
   if (!link.fragment) throw new UsageError("This link is missing its key. Copy the whole link, including what follows #.");
   const info = await client.publicLink(link.origin, link.id);
-  if (info.kind !== "share") throw new Error("The provider says this is not a share link.");
+  if (info.kind !== "share") throw new Error("The server says this is not a share link.");
   const sealed = await client.publicContent(link.origin, link.id);
   const { meta, content } = await core.openShare(link.fragment, info.meta, sealed);
-  if (!content) throw new Error("The provider sent no contents for this link.");
+  if (!content) throw new Error("The server sent no contents for this link.");
   if ((await core.sha256Hex(content)) !== meta.sha256) throw new Error("The download does not match its saved fingerprint. Nothing was written.");
   return { meta: /** @type {Meta} */ (meta), bytes: /** @type {Uint8Array} */ (content), expiresAt: info.expires_at };
 }
@@ -277,4 +277,4 @@ export async function receiveLink(client, keys, { expiresAt, maxFiles, maxSize, 
 }
 
 /** The name to save a downloaded item under in a folder. @param {string} name */
-export const localName = (name) => basename(name.replace(/[\/\\]/g, "_")) || "item";
+export const localName = (name) => basename(name.replace(/[/\\]/g, "_")) || "item";

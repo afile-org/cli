@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import * as core from "../src/core.js";
 import { API, fakeApi, home, run } from "./helpers.js";
 
-/** A connected agent with its own fake vault and home folder. */
+/** A connected agent with its own fake server and home folder. */
 async function agent() {
   const api = fakeApi();
   const dir = await home();
@@ -32,7 +33,7 @@ test("help lists every group in aMessage's layout, and typos get a suggestion", 
   const bad = await run(["items", "--nope"], { fetch, home: dir });
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /See: afile items --help/);
-  assert.equal((await run(["--version"], { fetch, home: dir })).stdout.trim(), "0.1.1");
+  assert.equal((await run(["--version"], { fetch, home: dir })).stdout.trim(), JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
 });
 
 test("connect makes a key here, saves it readable only by you, and says so once", async () => {
@@ -52,7 +53,7 @@ test("connect makes a key here, saves it readable only by you, and says so once"
 
 test("save, items, show and get keep only ciphertext at aFile", async () => {
   const { api, dir, cli } = await agent();
-  const body = "Quarterly report: revenue up. Marker " + Math.random();
+  const body = `Quarterly report: revenue up. Marker ${Math.random()}`;
   await writeFile(join(dir, "report.txt"), body);
   const saved = await cli(["save", "report.txt", "--tag", "q3", "--note", "for the board"]);
   assert.equal(saved.code, 0, saved.stderr);
@@ -126,8 +127,8 @@ test("a stale ETag is refused instead of overwriting", async () => {
 
 test("secrets stay out of output; run hands them to the command alone", async () => {
   const { cli } = await agent();
-  const value = "sk-test-" + Math.random().toString(36).slice(2);
-  const saved = await cli(["secret", "OPENAI_API_KEY"], { stdin: value + "\n" });
+  const value = `sk-test-${Math.random().toString(36).slice(2)}`;
+  const saved = await cli(["secret", "OPENAI_API_KEY"], { stdin: `${value}\n` });
   assert.equal(saved.code, 0, saved.stderr);
   assert.ok(!saved.stdout.includes(value));
   const list = await cli(["secrets"]);
@@ -164,7 +165,7 @@ test("a share link carries its key after # and works from any machine until it c
   const shared = await cli(["share", "photo.png", "--once"]);
   assert.equal(shared.code, 0, shared.stderr);
   const url = shared.stdout.split("\n")[1];
-  assert.match(url, /^https:\/\/vault\.test\/s\/[0-9a-f-]{36}#[A-Za-z0-9_-]{43}$/);
+  assert.match(url, /^https:\/\/server\.test\/s\/[0-9a-f-]{36}#[A-Za-z0-9_-]{43}$/);
   for (const request of api.requests) assert.ok(!String(request.path).includes(url.split("#")[1]));
   const stranger = await home();
   const got = await run(["get", url, "--out", "photo-copy.png"], { fetch: api.fetch, home: stranger });
@@ -239,15 +240,15 @@ test("--json prints the API's view; errors stay on stderr with a reason", async 
   assert.match(refused.stderr, /aFile did not accept the token from ~\/config\/credentials\.json/);
 });
 
-test("ask works before linking with the vault's public link, and says how to track it", async () => {
+test("ask works before linking with the server's public link, and says how to track it", async () => {
   const { cli } = await agent();
   const asked = await cli(["ask", "postal_address"]);
   assert.equal(asked.code, 0, asked.stderr);
-  assert.match(asked.stdout, /^https:\/\/vault\.test\/save\/postal_address\n/);
+  assert.match(asked.stdout, /^https:\/\/server\.test\/save\/postal_address\n/);
   assert.match(asked.stdout, /Link your person to track asks: afile link/);
   const address = await cli(["ask", "address", "--to", "northline", "--order", "1846"]);
   assert.equal(address.code, 2);
-  assert.match(address.stderr, /needs a linked vault/);
+  assert.match(address.stderr, /needs a linked server/);
   const unknown = await cli(["ask", "shoe_size"]);
   assert.match(unknown.stderr, /Say the detail: address, order-status, setup, form, payment_method/);
   assert.match((await cli(["asks"])).stdout, /No asks yet\./);

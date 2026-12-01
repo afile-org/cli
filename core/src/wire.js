@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import schema from '../spec/0.1/messages.schema.json' with { type: 'json' };
+import schema from '../spec/0.2/messages.schema.json' with { type: 'json' };
 
 export const detailTypes = Object.freeze([...schema.definitions.saveRequest.properties.detail_type.enum]);
 export const orderStatuses = Object.freeze([
@@ -10,15 +10,15 @@ export const orderStatuses = Object.freeze([
 export function saveIntent(detailType) {
   return detailType === 'payment_method'
     ? { operation: 'payments.save_method' }
-    : { operation: 'vault.save_detail', detail_type: detailType };
+    : { operation: 'details.save', detail_type: detailType };
 }
 export function requestShape(operation) {
   switch (operation) {
-    case 'vault.request_setup':
+    case 'details.request_setup':
       return 'setupRequest';
     case 'orders.get_status':
       return 'orderStatusRequest';
-    case 'vault.save_detail':
+    case 'details.save':
       return 'saveRequest';
     case 'payments.save_method':
       return 'paymentSetupRequest';
@@ -52,25 +52,25 @@ export function httpsURL(value, expectedOrigin) {
     url.hash ||
     (expectedOrigin && url.origin !== expectedOrigin)
   ) {
-    throw new Error('Invalid vault URL');
+    throw new Error('Invalid server URL');
   }
   return url;
 }
 
 export async function readJSON(response, maxBytes = 64 * 1024) {
   if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-    throw new Error('Vault returned an unexpected content type');
+    throw new Error('Server returned an unexpected content type');
   }
   const chunks = [];
   let length = 0;
   for await (const chunk of response.body ?? []) {
     length += chunk.length;
-    if (length > maxBytes) throw new Error('Vault response is too large');
+    if (length > maxBytes) throw new Error('Server response is too large');
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
-    throw new Error('Vault returned invalid JSON');
+    throw new Error('Server returned invalid JSON');
   }
 }

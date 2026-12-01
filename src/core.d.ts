@@ -22,7 +22,7 @@ export function frameItem(fields: Record<string, unknown>, content: Uint8Array):
 export function unframeItem(bytes: Uint8Array): { fields: any; content: Uint8Array };
 export function openShare(key: string, sealedMeta: string, sealedBytes?: Uint8Array): Promise<{ meta: any; content: Uint8Array | undefined }>;
 
-export class VaultError extends Error {
+export class ServerError extends Error {
   status: number;
   code: string;
 }
@@ -34,7 +34,7 @@ export function privateWebsiteFormLink(origin: string, options?: Lookup): Promis
 export function privateOwnerSetupLink(origin: string, options?: Lookup): Promise<{ owner_setup_url: string }>;
 export function assistantInstructions(origin?: string, options?: Lookup): Promise<string>;
 type Expected = { operation: string; orderId?: string } | undefined;
-export interface Vault {
+export interface Server {
   requestSetup(options: { idempotencyKey?: string }): Promise<any>;
   requestSave(options: { detailType: string; idempotencyKey?: string }): Promise<any>;
   requestOrderStatus(options: { recipient: string; orderId: string; idempotencyKey?: string }): Promise<any>;
@@ -43,7 +43,7 @@ export interface Vault {
   cancel(id: string, expected?: Expected): Promise<any>;
   disconnect(id: string): Promise<{ state: "disconnected" }>;
 }
-export function connectVault(origin: string, options: { accessToken: string; fetcher?: typeof fetch }): Promise<Vault>;
+export function connectServer(origin: string, options: { accessToken: string; fetcher?: typeof fetch }): Promise<Server>;
 
 export function validateAgentName(name: string): string;
 export function loopbackCallback(address: string): URL;
@@ -55,5 +55,5 @@ export function readCredential(file: string, origin: string): Promise<any>;
 export function saveCredential(file: string, grant: any, previous?: any): Promise<void>;
 export function usableCredential(file: string, origin: string, options?: any): Promise<any>;
 export function clearDisconnectedCredential(file: string, session: any, options?: { requireSameToken?: boolean }): Promise<boolean>;
-export function registerVaultTools(mcp: any, use: (action: (vault: Vault) => Promise<any>) => Promise<any>, options?: Record<string, unknown>): void;
+export function registerServerTools(mcp: any, use: (action: (server: Server) => Promise<any>) => Promise<any>, options?: Record<string, unknown>): void;
 export const detailTypes: readonly string[];

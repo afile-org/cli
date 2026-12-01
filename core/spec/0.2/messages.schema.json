@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "aFile Protocol draft 0.1 message shapes",
+  "title": "aFile Protocol draft 0.2 message shapes",
   "definitions": {
     "discovery": {
       "type": "object",
@@ -53,7 +53,7 @@
           "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
           "format": "uri"
         },
-        "provider_info_url": {
+        "server_info_url": {
           "type": "string",
           "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
           "format": "uri"
@@ -158,7 +158,7 @@
               "operations": {
                 "type": "array",
                 "contains": {
-                  "const": "vault.save_detail"
+                  "const": "details.save"
                 }
               }
             }
@@ -267,7 +267,7 @@
               "operations": {
                 "type": "array",
                 "contains": {
-                  "const": "vault.request_setup"
+                  "const": "details.request_setup"
                 }
               }
             }
@@ -438,7 +438,7 @@
       ],
       "properties": {
         "operation": {
-          "const": "vault.save_detail"
+          "const": "details.save"
         },
         "detail_type": {
           "enum": [
@@ -579,7 +579,7 @@
       "type": "object",
       "properties": {
         "operation": {
-          "const": "vault.request_setup"
+          "const": "details.request_setup"
         }
       },
       "required": [
@@ -679,7 +679,7 @@
       ],
       "properties": {
         "version": {
-          "const": "0.1"
+          "const": "0.2"
         },
         "operations": {
           "type": "array",

@@ -21,9 +21,9 @@ const knownErrors = new Set([
   'unsupported_recipient',
 ]);
 
-export class VaultError extends Error {
+export class ServerError extends Error {
   constructor(status, code) {
-    super('Vault request failed (' + status + ', ' + code + ')');
+    super('Server request failed (' + status + ', ' + code + ')');
     this.status = status;
     this.code = code;
   }
@@ -40,22 +40,22 @@ async function call(fetcher, url, options = {}) {
   if (!response.ok) {
     const code =
       conforms('error', message) && knownErrors.has(message.error) ? message.error : 'provider_error';
-    throw new VaultError(response.status, code);
+    throw new ServerError(response.status, code);
   }
   return message;
 }
 
 export async function discover(origin, { fetcher = fetch } = {}) {
   const url = httpsURL(origin);
-  if (url.pathname !== '/' || url.search) throw new Error('Choose a vault origin without a path or query');
+  if (url.pathname !== '/' || url.search) throw new Error('Choose a server origin without a path or query');
   const data = check('discovery', await call(fetcher, new URL('/.well-known/afile', url)));
   const base = httpsURL(data.api_base, url.origin);
   if (base.search) throw new Error('Invalid API base');
-  if (!data.versions.includes('0.1') || !data.profiles.includes('agent-http')) {
-    throw new Error('Vault does not support aFile 0.1 agent-http');
+  if (!data.versions.includes('0.2') || !data.profiles.includes('agent-http')) {
+    throw new Error('Server does not support aFile 0.2 agent-http');
   }
   const ownerLinks = {};
-  for (const field of ['owner_setup_url', 'private_form_url', 'provider_info_url', 'directory_url']) {
+  for (const field of ['owner_setup_url', 'private_form_url', 'server_info_url', 'directory_url']) {
     if (data[field] === undefined) continue;
     const link = httpsURL(data[field], url.origin);
     if (link.href !== link.origin + link.pathname) throw Error('Invalid owner URL');
@@ -77,7 +77,7 @@ export async function discover(origin, { fetcher = fetch } = {}) {
 
 export async function getPublicDirectory(origin, options = {}) {
   const info = await discover(origin, options);
-  if (!info.directory_url) throw Error('This provider does not publish a directory');
+  if (!info.directory_url) throw Error('This server does not publish a directory');
   const directory = check('publicDirectory', await call(options.fetcher ?? fetch, info.directory_url));
   if (directory.operations.some((op) => !info.operations.includes(op)))
     throw Error('The directory includes an operation missing from discovery');
@@ -99,9 +99,9 @@ function resourceId(id) {
 const receiptShapes = new Map([
   ['orders.set_delivery_address', 'addressConfirmed'],
   ['orders.get_status', 'orderStatusConfirmed'],
-  ['vault.save_detail', 'saveConfirmed'],
+  ['details.save', 'saveConfirmed'],
   ['payments.save_method', 'saveConfirmed'],
-  ['vault.request_setup', 'setupConfirmed'],
+  ['details.request_setup', 'setupConfirmed'],
 ]);
 const confirmedShapes = [...new Set(receiptShapes.values())];
 
@@ -127,7 +127,7 @@ export async function privateOwnerSetupLink(origin, options) {
 
 export async function privateSaveLink(origin, detailType, options) {
   if (!saveLinkTypes(await discover(origin, options)).includes(detailType))
-    throw new Error('This vault does not offer a private save link for that type');
+    throw new Error('This server does not offer a private save link for that type');
   return new URL('/save/' + detailType, origin).href;
 }
 
@@ -138,13 +138,13 @@ export async function assistantInstructions(origin, options) {
   );
 }
 
-export async function connectVault(origin, { accessToken, fetcher = fetch } = {}) {
+export async function connectServer(origin, { accessToken, fetcher = fetch } = {}) {
   const info = await discover(origin, { fetcher });
   if (typeof accessToken !== 'string' || !accessToken.trim())
     throw new Error('Connection access token required');
   const base = info.api_base.replace(/\/$/, '');
   async function send(path, method, { body, idempotencyKey } = {}) {
-    const headers = { authorization: 'Bearer ' + accessToken, 'afile-version': '0.1' };
+    const headers = { authorization: 'Bearer ' + accessToken, 'afile-version': '0.2' };
     if (body) headers['content-type'] = 'application/json';
     if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
     return call(fetcher, base + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
@@ -177,9 +177,9 @@ export async function connectVault(origin, { accessToken, fetcher = fetch } = {}
     websiteFormLink: () => websiteFormLink(info),
     ownerSetupLink: () => ownerSetupLink(info),
     async requestSetup({ idempotencyKey = randomUUID() } = {}) {
-      if (!info.profiles.includes('setup-invitation') || !info.operations.includes('vault.request_setup'))
-        throw Error('This provider does not support paired setup invitations');
-      return create({ operation: 'vault.request_setup' }, idempotencyKey);
+      if (!info.profiles.includes('setup-invitation') || !info.operations.includes('details.request_setup'))
+        throw Error('This server does not support paired setup invitations');
+      return create({ operation: 'details.request_setup' }, idempotencyKey);
     },
     async requestSave({ detailType, idempotencyKey = randomUUID() }) {
       const intent = saveIntent(detailType),
@@ -188,15 +188,15 @@ export async function connectVault(origin, { accessToken, fetcher = fetch } = {}
         !info.profiles.includes(payment ? 'payment-method-setup' : 'save-detail') ||
         !info.operations.includes(intent.operation)
       )
-        throw new Error('Vault does not support this private save invitation');
+        throw new Error('Server does not support this private save invitation');
       if (!payment && !info.save_detail_types?.includes(detailType))
-        throw new Error('This vault does not support saving the requested detail type');
+        throw new Error('This server does not support saving the requested detail type');
       const body = check(requestShape(intent.operation), intent);
       return create(body, idempotencyKey);
     },
     async requestOrderStatus({ recipient, orderId, idempotencyKey = randomUUID() }) {
       if (!info.profiles.includes('order-status') || !info.operations.includes('orders.get_status'))
-        throw new Error('Vault does not support order status requests');
+        throw new Error('Server does not support order status requests');
       const body = check('orderStatusRequest', {
         operation: 'orders.get_status',
         recipient,
@@ -206,10 +206,10 @@ export async function connectVault(origin, { accessToken, fetcher = fetch } = {}
     },
     async requestAddress({ recipient, orderId, reference, idempotencyKey = randomUUID() }) {
       if (!info.profiles.includes('delivery-address') || !info.operations.includes(operation)) {
-        throw new Error('Vault does not support delivery addresses');
+        throw new Error('Server does not support delivery addresses');
       }
       if (reference !== undefined && !info.profiles.includes('detail-reference'))
-        throw new Error('Vault does not support detail references');
+        throw new Error('Server does not support detail references');
       const body = check('addressRequest', {
         ...(reference === undefined ? {} : { reference }),
         operation,

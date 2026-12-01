@@ -5,12 +5,13 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { agents, chooseAgents, downloadSkill, occupant, removeSkill, SKILL, targets, writeSkill } from "./agents.js";
+import { DEFAULT_API } from "./api.js";
 import * as core from "./core.js";
 import { UsageError } from "./errors.js";
 import { clean, moment } from "./output.js";
 import { uuidIn } from "./refs.js";
 import * as storage from "./storage.js";
-import * as person from "./vault.js";
+import * as person from "./server.js";
 
 export { UsageError } from "./errors.js";
 
@@ -23,7 +24,7 @@ const KINDS = ["file", "note", "secret"];
 /** @typedef {Record<string, any>} Options */
 /** @typedef {import("./storage.js").Opened} Opened */
 
-/** @typedef {{ usage: string, summary: string, group: string, about?: string[], options?: Record<string, { type: "string" | "boolean", short?: string, multiple?: boolean, hint?: string, help: string }>, run: (ctx: Context, args: string[], opts: Options) => Promise<void | number> }} Command */
+/** @typedef {{ usage: string, summary: string, group: string, about?: string[], options?: Record<string, { type: "string" | "boolean", short?: string, multiple?: boolean, hint?: string, help: string, hidden?: boolean }>, run: (ctx: Context, args: string[], opts: Options) => Promise<void | number> }} Command */
 
 const scope = {
   project: { type: /** @type {const} */ ("boolean"), short: "p", help: "Use this project's folders instead of your home folder" },
@@ -33,7 +34,16 @@ const scope = {
 const keyOption = { key: { type: /** @type {const} */ ("string"), hint: "uuid", help: "Reuse this UUID when retrying the same write" } };
 const cursorOption = { cursor: { type: /** @type {const} */ ("string"), hint: "cursor", help: "Continue from the previous next_cursor" } };
 const etagOption = { etag: { type: /** @type {const} */ ("string"), hint: "etag", help: "Use the exact ETag from your last read, including its quotes" } };
-const vaultOption = { vault: { type: /** @type {const} */ ("string"), hint: "origin", help: "Your person's vault, when it is not the linked one" } };
+const serverOption = {
+  server: { type: /** @type {const} */ ("string"), hint: "origin", help: "Your person's aFile server, when it is not the linked one" },
+  // The 0.1 name, kept for one release and left out of help.
+  vault: { type: /** @type {const} */ ("string"), hint: "origin", help: "", hidden: true },
+};
+
+/** --server, or its 0.1 name, --vault. @param {Options} opts */
+function serverFlag(opts) {
+  return opts.server ?? opts.vault;
+}
 
 /** @param {string | undefined} value @param {string[]} allowed @param {string} what */
 function oneOf(value, allowed, what) {
@@ -102,16 +112,19 @@ async function currentETag(client, entry, etag) {
   return etag ?? entry.item.etag ?? (await client.item(entry.item.id)).etag;
 }
 
-/** The vault to ask: --vault, the linked one, or the API's own. @param {Context} ctx @param {Options} opts */
-async function vaultOf(ctx, opts) {
-  if (opts.vault) return person.vaultOrigin(opts.vault);
+/** The server to ask: --server, the linked one, or the API's own. @param {Context} ctx @param {Options} opts */
+async function serverOf(ctx, opts) {
+  if (serverFlag(opts)) return person.serverOrigin(serverFlag(opts));
   const saved = await ctx.credentials();
-  return saved?.vault ?? new URL(ctx.api).origin;
+  const origin = saved?.server ?? new URL(ctx.api).origin;
+  if (origin === new URL(DEFAULT_API).origin)
+    throw new UsageError("Linking a person and asks need your own aFile server; api.afile.sh doesn't support them yet. Give it with --server <origin>.");
+  return origin;
 }
 
-/** A session with the linked vault. @param {Context} ctx @param {Options} opts */
-async function linkedVault(ctx, opts) {
-  const origin = await vaultOf(ctx, opts);
+/** A session with the linked server. @param {Context} ctx @param {Options} opts */
+async function linkedServer(ctx, opts) {
+  const origin = await serverOf(ctx, opts);
   return { origin, ...(await person.session(origin, person.linkFile(ctx.configDir, origin), ctx.fetch)) };
 }
 
@@ -574,16 +587,16 @@ export const commands = {
   ask: {
     group: "Your person",
     usage: "ask <detail>",
-    summary: "Ask your person to save, share or deliver a detail they keep · self-hosted vault only (--vault)",
+    summary: "Ask your person to save, share or deliver a detail they keep · your own aFile server only (--server)",
     about: [
-      "Your person decides in their own vault; this agent reads the outcome, never the detail itself.",
+      "Your person decides in aFile; this agent reads the outcome, never the detail itself.",
       "  ask address --to <recipient> --order <id>    deliver their address for an order",
       "  ask order-status --to <recipient> --order <id>",
       "  ask <type>    save a detail: postal_address, email, phone, membership, secure_note,",
       "                api_key, password, id_number, document or payment_method",
-      "  ask setup     set up several details    ask form    fill in a website form from their vault",
+      "  ask setup     set up several details    ask form    fill in a website form from aFile",
       "Show the printed link to your person. With --link, or before this agent is linked, ask prints the",
-      "vault's public link instead, which is not tracked. --wait checks until your person decides.",
+      "server's public link instead, which is not tracked. --wait checks until your person decides.",
     ],
     options: {
       to: { type: "string", hint: "recipient", help: "The merchant to deliver to (afile recipients)" },
@@ -591,12 +604,12 @@ export const commands = {
       reference: { type: "string", hint: "ref", help: "A detail reference your person shared with this agent" },
       link: { type: "boolean", help: "Print the public link only, without tracking" },
       wait: { type: "boolean", help: "Wait until your person decides" },
-      ...vaultOption,
+      ...serverOption,
       ...keyOption,
     },
     async run(ctx, args, opts) {
       const what = oneOf(args[0], [...person.ASK_FORMS, ...core.detailTypes.filter((t) => !person.ASK_FORMS.includes(t))], "detail");
-      const origin = await vaultOf(ctx, opts);
+      const origin = await serverOf(ctx, opts);
       const file = person.linkFile(ctx.configDir, origin);
       const linked = what !== "form" && !opts.link && (await core.readCredential(file, origin).catch(() => null));
       if (!linked) {
@@ -607,10 +620,10 @@ export const commands = {
         if (what !== "form" && !opts.link) ctx.hint("Link your person to track asks: afile link");
         return;
       }
-      const { vault } = await person.session(origin, file, ctx.fetch);
-      const { view, ask } = await person.startAsk(vault, what, opts);
+      const { server } = await person.session(origin, file, ctx.fetch);
+      const { view, ask } = await person.startAsk(server, what, opts);
       await person.rememberAsk(ctx.asksFile, origin, { ...ask, id: view.request_id, review_url: view.review_url, expires_at: view.expires_at, created_at: new Date().toISOString() });
-      const final = opts.wait ? await person.waitFor(() => vault.status(view.request_id, person.expected({ ...ask, id: view.request_id, created_at: "" })), { every: ctx.pollMs }) : view;
+      const final = opts.wait ? await person.waitFor(() => server.status(view.request_id, person.expected({ ...ask, id: view.request_id, created_at: "" })), { every: ctx.pollMs }) : view;
       if (ctx.json) return ctx.printJson(final);
       if (view.review_url && !opts.wait) ctx.out(clean(view.review_url));
       ctx.out(person.describe(final, { ...ask, id: view.request_id, created_at: "" }));
@@ -624,10 +637,10 @@ export const commands = {
   asks: {
     group: "Your person",
     usage: "asks",
-    summary: "List this agent's asks and where each stands · self-hosted vault only (--vault)",
-    options: vaultOption,
+    summary: "List this agent's asks and where each stands · your own aFile server only (--server)",
+    options: serverOption,
     async run(ctx, _args, opts) {
-      const origin = await vaultOf(ctx, opts);
+      const origin = await serverOf(ctx, opts);
       const known = await person.asksAt(ctx.asksFile, origin);
       if (!known.length) {
         if (ctx.json) return ctx.printJson({ data: [] });
@@ -635,10 +648,10 @@ export const commands = {
         ctx.hint("Ask your person for a detail: afile ask <detail>");
         return;
       }
-      const { vault } = await linkedVault(ctx, opts);
+      const { server } = await linkedServer(ctx, opts);
       const views = [];
       for (const ask of known.slice(0, 50)) {
-        const view = await vault.status(ask.id, person.expected(ask)).catch((/** @type {any} */ error) => ({ request_id: ask.id, state: error?.code === "not_found" ? "gone" : "unknown" }));
+        const view = await server.status(ask.id, person.expected(ask)).catch((/** @type {any} */ error) => ({ request_id: ask.id, state: error?.code === "not_found" ? "gone" : "unknown" }));
         views.push({ ask, view });
       }
       if (ctx.json) return ctx.printJson({ data: views.map(({ ask, view }) => ({ ...view, what: ask.what, created_at: ask.created_at })) });
@@ -655,13 +668,13 @@ export const commands = {
   check: {
     group: "Your person",
     usage: "check <ask>",
-    summary: "Read one ask, or wait for the decision with --wait · self-hosted vault only (--vault)",
-    options: { wait: { type: "boolean", help: "Wait until your person decides" }, ...vaultOption },
+    summary: "Read one ask, or wait for the decision with --wait · your own aFile server only (--server)",
+    options: { wait: { type: "boolean", help: "Wait until your person decides" }, ...serverOption },
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");
-      const { vault, origin } = await linkedVault(ctx, opts);
+      const { server, origin } = await linkedServer(ctx, opts);
       const ask = (await person.asksAt(ctx.asksFile, origin)).find((known) => known.id === args[0]);
-      const read = () => vault.status(args[0], person.expected(ask));
+      const read = () => server.status(args[0], person.expected(ask));
       const view = opts.wait ? await person.waitFor(read, { every: ctx.pollMs }) : await read();
       if (ctx.json) return ctx.printJson(view);
       ctx.out(person.describe(view, ask));
@@ -675,13 +688,13 @@ export const commands = {
   cancel: {
     group: "Your person",
     usage: "cancel <ask>",
-    summary: "Cancel an ask that is still waiting · self-hosted vault only (--vault)",
-    options: vaultOption,
+    summary: "Cancel an ask that is still waiting · your own aFile server only (--server)",
+    options: serverOption,
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");
-      const { vault, origin } = await linkedVault(ctx, opts);
+      const { server, origin } = await linkedServer(ctx, opts);
       const ask = (await person.asksAt(ctx.asksFile, origin)).find((known) => known.id === args[0]);
-      const view = await vault.cancel(args[0], person.expected(ask));
+      const view = await server.cancel(args[0], person.expected(ask));
       if (ctx.json) return ctx.printJson(view);
       ctx.out(view.state === "canceled" ? ctx.c.green("Canceled.") : person.describe(view, ask));
     },
@@ -690,13 +703,13 @@ export const commands = {
   recipients: {
     group: "Your person",
     usage: "recipients",
-    summary: "List the merchants your person's vault can deliver to · self-hosted vault only (--vault)",
-    options: vaultOption,
+    summary: "List the merchants your person's aFile server can deliver to · your own aFile server only (--server)",
+    options: serverOption,
     async run(ctx, _args, opts) {
-      const directory = await core.getPublicDirectory(await vaultOf(ctx, opts), { fetcher: ctx.fetch });
+      const directory = await core.getPublicDirectory(await serverOf(ctx, opts), { fetcher: ctx.fetch });
       if (ctx.json) return ctx.printJson(directory);
       const merchants = directory.integrations.filter((/** @type {any} */ entry) => entry.kind !== "agent");
-      if (!merchants.length) ctx.out("This vault lists no recipients.");
+      if (!merchants.length) ctx.out("This server lists no recipients.");
       for (const entry of merchants) ctx.out(`${ctx.c.bold(clean(entry.id).padEnd(20))} ${clean(entry.name ?? "")} · ${entry.operations.map(clean).join(", ")}`);
       ctx.hint("Ask for a delivery: afile ask address --to <recipient> --order <id>");
     },
@@ -713,7 +726,7 @@ export const commands = {
     ],
     options: { restore: { type: "string", hint: "file", help: "Set up this agent from an exported key file" } },
     async run(ctx, args, opts) {
-      if (args[0]) throw new UsageError(`Linking your person's vault moved to: afile link --vault ${clean(args[0])}`);
+      if (args[0]) throw new UsageError(`Linking your person's aFile server moved to: afile link --server ${clean(args[0])}`);
       const existing = await ctx.credentials();
       if (existing && !opts.restore) {
         if (ctx.json) return ctx.printJson({ agent_id: existing.agent_id ?? null, source: existing.source });
@@ -736,15 +749,15 @@ export const commands = {
     group: "Account",
     usage: "me",
     summary: "Show this agent, its storage and whether a person is linked",
-    about: ["With --vault, shows what that vault offers before this agent links to it."],
-    options: vaultOption,
+    about: ["With --server, shows what that server offers before this agent links to it."],
+    options: serverOption,
     async run(ctx, _args, opts) {
       const { c } = ctx;
       const row = (/** @type {string} */ label, /** @type {string} */ value) => ctx.out(`${c.bold(label.padEnd(8))}  ${value}`);
-      if (opts.vault) {
-        const info = await core.discover(person.vaultOrigin(opts.vault), { fetcher: ctx.fetch });
+      if (serverFlag(opts)) {
+        const info = await core.discover(person.serverOrigin(serverFlag(opts)), { fetcher: ctx.fetch });
         if (ctx.json) return ctx.printJson(info);
-        row("Vault", clean(person.vaultOrigin(opts.vault)));
+        row("Server", clean(person.serverOrigin(serverFlag(opts))));
         row("Offers", info.profiles.map(clean).join(", "));
         if (info.save_detail_types) row("Saves", info.save_detail_types.map(clean).join(", "));
         return;
@@ -752,11 +765,11 @@ export const commands = {
       const client = await ctx.client({ required: true });
       const me = await client.me();
       const saved = await ctx.credentials();
-      if (ctx.json) return ctx.printJson({ ...me, token_source: ctx.tokenSource, vault: saved?.vault ?? null });
+      if (ctx.json) return ctx.printJson({ ...me, token_source: ctx.tokenSource, server: saved?.server ?? null });
       row("Agent", clean(me.agent_id));
       row("Storage", `${storage.size(me.used_bytes)} of ${storage.size(me.quota_bytes)} · ${me.items} item${me.items === 1 ? "" : "s"} · ${me.links_open} open link${me.links_open === 1 ? "" : "s"}`);
       row("Key", saved?.keys?.agent ? await storage.keyFingerprint(saved.keys.agent) : c.yellow("not on this machine (afile connect --restore <file>)"));
-      row("Person", me.linked ? `linked to ${clean(me.linked.vault)}${me.linked.person_key ? ", who can recover this agent's items" : ""}` : saved?.vault ? `linked to ${clean(saved.vault)}` : c.dim("not linked (afile link)"));
+      row("Person", me.linked ? `linked to ${clean(me.linked.server)}${me.linked.person_key ? ", who can recover this agent's items" : ""}` : saved?.server ? `linked to ${clean(saved.server)}` : c.dim("not linked (afile link)"));
       row("Token", ctx.tokenSource ?? "");
     },
   },
@@ -764,25 +777,25 @@ export const commands = {
   link: {
     group: "Account",
     usage: "link",
-    summary: "Get a link that lets your person see and manage this agent · self-hosted vault only (--vault)",
+    summary: "Get a link that lets your person see and manage this agent · your own aFile server only (--server)",
     about: [
       "Prints an address for your person to open. They check this agent's name, choose how long it may",
-      "ask, and approve it in their vault; the command waits until they decide. Once linked, your person",
+      "ask, and approve it in aFile; the command waits until they decide. Once linked, your person",
       "can see this agent's items and links, delete them, and recover them with their own key.",
       "Give --name for how this agent appears to them, or a registered --client and --callback.",
     ],
     options: {
       name: { type: "string", hint: "name", help: "How this agent appears to your person" },
-      client: { type: "string", hint: "id", help: "A client id registered at the vault" },
+      client: { type: "string", hint: "id", help: "A client id registered at the server" },
       callback: { type: "string", hint: "url", help: "That client's registered 127.0.0.1 callback" },
-      ...vaultOption,
+      ...serverOption,
     },
     async run(ctx, _args, opts) {
       if (Boolean(opts.client) !== Boolean(opts.callback)) throw new UsageError("Give --client and --callback together.");
       if (opts.name !== undefined && opts.client) throw new UsageError("Use --name on its own, or a registered --client and --callback.");
       const name = opts.client ? undefined : core.validateAgentName(opts.name ?? ctx.agentName);
       if (opts.callback) core.loopbackCallback(opts.callback);
-      const origin = await vaultOf(ctx, opts);
+      const origin = await serverOf(ctx, opts);
       const file = person.linkFile(ctx.configDir, origin);
       const { grant, already } = await person.pair({
         origin,
@@ -792,7 +805,7 @@ export const commands = {
         callback: opts.callback,
         fetch: ctx.fetch,
         show: (url) => {
-          ctx.say("Open this address and approve this agent in your vault:");
+          ctx.say("Open this address and approve this agent in aFile:");
           ctx.say(url);
         },
       });
@@ -807,11 +820,11 @@ export const commands = {
         // The person's recovery key opens this, so they can read what the agent keeps, received files included.
         if (me?.linked?.person_key) me = await client.setEscrow(await core.sealToReceiveKey(me.linked.person_key, new TextEncoder().encode(JSON.stringify(saved.keys))));
       }
-      if (saved?.token && saved.vault !== origin) await ctx.saveVault(origin);
-      if (ctx.json) return ctx.printJson({ vault: origin, connection_id: grant.connectionId, expires_at: grant.expiresAt ? new Date(grant.expiresAt).toISOString() : null, storage: me?.linked ?? null });
-      ctx.out(ctx.c.green(already ? `Already linked to your person's vault at ${origin}.` : `Linked to your person's vault at ${origin}.`));
+      if (saved?.token && saved.server !== origin) await ctx.saveServer(origin);
+      if (ctx.json) return ctx.printJson({ server: origin, connection_id: grant.connectionId, expires_at: grant.expiresAt ? new Date(grant.expiresAt).toISOString() : null, storage: me?.linked ?? null });
+      ctx.out(ctx.c.green(already ? `Already linked to your person's aFile server at ${origin}.` : `Linked to your person's aFile server at ${origin}.`));
       if (grant.expiresAt) ctx.hint(`The link lasts until ${moment(new Date(grant.expiresAt).toISOString())}.`);
-      if (me?.linked && !me.linked.person_key) ctx.hint("Your person can see and delete this agent's items. To recover them too, they turn on agent recovery in their vault, then you run afile link again.");
+      if (me?.linked && !me.linked.person_key) ctx.hint("Your person can see and delete this agent's items. To recover them too, they turn on agent recovery in aFile, then you run afile link again.");
       ctx.hint("Ask your person for a detail: afile ask <detail>");
     },
   },
@@ -819,19 +832,19 @@ export const commands = {
   unlink: {
     group: "Account",
     usage: "unlink",
-    summary: "End the link to your person's vault · self-hosted vault only (--vault)",
-    about: ["Ends it at the vault and forgets it here. Asks still waiting stay where they are."],
-    options: vaultOption,
+    summary: "End the link to your person's aFile server · your own aFile server only (--server)",
+    about: ["Ends it at the server and forgets it here. Asks still waiting stay where they are."],
+    options: serverOption,
     async run(ctx, _args, opts) {
-      const origin = await vaultOf(ctx, opts);
+      const origin = await serverOf(ctx, opts);
       await ctx.confirm(`End this agent's link to ${origin}?`, true);
       const result = await person.unpair(origin, person.linkFile(ctx.configDir, origin), ctx.fetch);
       const saved = await ctx.credentials();
       if (saved?.token && new URL(ctx.api).origin === origin) await (await ctx.client({ required: true })).unlinkPerson().catch(() => null);
-      if (saved?.vault === origin) await ctx.saveVault(undefined);
+      if (saved?.server === origin) await ctx.saveServer(undefined);
       if (ctx.json) return ctx.printJson(result);
-      if (result.state === "not_linked") ctx.out("This agent was not linked to that vault.");
-      else if (result.state === "credential_removed") ctx.out("The vault no longer accepted the link, so it is forgotten here. Your person can check it in their app.");
+      if (result.state === "not_linked") ctx.out("This agent was not linked to that server.");
+      else if (result.state === "credential_removed") ctx.out("The server no longer accepted the link, so it is forgotten here. Your person can check it in their app.");
       else ctx.out(ctx.c.green("Unlinked."));
     },
   },
@@ -959,15 +972,26 @@ export const commands = {
   mcp: {
     group: "Agents",
     usage: "mcp",
-    summary: "Print MCP settings for Claude Code, Gemini CLI or OpenCode",
+    summary: "Run aFile as a local MCP server, with this agent's storage tools",
     about: [
-      "Prints the entry that runs afile-mcp, a local MCP server with this agent's storage tools",
+      "For agents like Claude Code: claude mcp add afile -- afile mcp",
+      "It speaks MCP over stdin and stdout, with list_items, save_item, get_item and share_item, and,",
+      "once linked to your person's aFile server, its asks to your person. It uses the same token and",
+      "key as this CLI. afile-mcp runs the same server.",
+      "--print prints a settings entry instead, for Claude Code, Gemini CLI or OpenCode.",
       "For OpenCode it matches the installed version: mcp.afile for 1.x, mcp.servers.afile for 2.x.",
-      "(list_items, save_item, get_item, share_item) and, once linked, its asks to your person.",
-      "It uses the same token and key as this CLI. Paste it into the host's MCP settings.",
     ],
-    options: { host: { type: "string", hint: "host", help: "mcp, claude, gemini or opencode (default mcp)" } },
+    options: {
+      print: { type: "boolean", help: "Print a settings entry for --host instead of running the server" },
+      host: { type: "string", hint: "host", help: "With --print: mcp, claude, gemini or opencode (default mcp)" },
+    },
     async run(ctx, _args, opts) {
+      if (!opts.print && opts.host === undefined) {
+        const { storageServer } = await import("./mcp.js");
+        const { StdioServerTransport } = await import("@modelcontextprotocol/server/stdio");
+        await storageServer({ env: ctx.env, home: ctx.home, fetch: ctx.fetch }).connect(new StdioServerTransport());
+        return;
+      }
       const host = oneOf(opts.host ?? "mcp", ["mcp", "claude", "gemini", "opencode"], "host");
       const server = new URL("../bin/afile-mcp.js", import.meta.url).pathname;
       /** @type {Record<string, string>} */
@@ -983,7 +1007,7 @@ export const commands = {
             : { mcp: { servers: { afile: local } } }
           : { mcpServers: { afile: { command: process.execPath, args: [server], ...(Object.keys(env).length ? { env } : {}) } } };
       ctx.printJson(entry);
-      if (!ctx.json) ctx.hint(host === "claude" ? "Or add it directly: claude mcp add afile -- " + [process.execPath, server].join(" ") : "Paste this into the host's MCP settings.");
+      if (!ctx.json) ctx.hint(host === "claude" ? `Or add it directly: claude mcp add afile -- ${[process.execPath, server].join(" ")}` : "Paste this into the host's MCP settings.");
     },
   },
 
@@ -991,11 +1015,11 @@ export const commands = {
     group: "Agents",
     usage: "instructions",
     summary: "Print text your person can paste into any chat",
-    about: ["With a linked vault, or --vault, the text includes that vault's private save links."],
-    options: vaultOption,
+    about: ["With a linked server, or --server, the text includes that server's private save links."],
+    options: serverOption,
     async run(ctx, _args, opts) {
       const saved = await ctx.credentials();
-      const origin = opts.vault ? person.vaultOrigin(opts.vault) : saved?.vault;
+      const origin = serverFlag(opts) ? person.serverOrigin(serverFlag(opts)) : saved?.server;
       const text = await core.assistantInstructions(origin, { fetcher: ctx.fetch });
       if (ctx.json) return ctx.printJson({ instructions: text });
       ctx.out(text);

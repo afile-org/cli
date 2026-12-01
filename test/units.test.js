@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { detectAgent, negativeValues, outOfDate } from "../src/main.js";
 import * as storage from "../src/storage.js";
-import * as person from "../src/vault.js";
+import * as person from "../src/server.js";
 
 test("sizes read the way the docs write them", () => {
   assert.equal(storage.size(0), "0 B");
@@ -44,18 +44,18 @@ test("text is told from bytes", () => {
   assert.equal(storage.mediaType("README", new TextEncoder().encode("hi")), "text/plain");
 });
 
-test("vault origins and ask states read plainly", () => {
-  assert.equal(person.vaultOrigin("https://vault.example"), "https://vault.example");
-  assert.throws(() => person.vaultOrigin("http://vault.example"), /https:\/\//);
-  assert.throws(() => person.vaultOrigin("https://vault.example/path"), /no path/);
+test("server origins and ask states read plainly", () => {
+  assert.equal(person.serverOrigin("https://server.example"), "https://server.example");
+  assert.throws(() => person.serverOrigin("http://server.example"), /https:\/\//);
+  assert.throws(() => person.serverOrigin("https://server.example/path"), /no path/);
   assert.equal(person.describe({ state: "awaiting_owner" }, undefined), "Waiting for your person.");
   assert.equal(
     person.describe({ state: "confirmed", result: { order_id: "1846", delivery_address_status: "accepted" } }, { id: "x", what: "address", operation: "", recipient: "northline", created_at: "" }),
     "northline accepted the address for order 1846.",
   );
-  assert.equal(person.describe({ state: "confirmed", result: { detail_status: "saved" } }, undefined), "Your person saved it in their vault.");
+  assert.equal(person.describe({ state: "confirmed", result: { detail_status: "saved" } }, undefined), "Your person saved it in aFile.");
   assert.ok(person.finished("declined") && !person.finished("awaiting_owner"));
-  assert.match(person.linkFile("/c", "https://127.0.0.1:8443"), /\/c\/vault\/127\.0\.0\.1_8443\.json$/);
+  assert.match(person.linkFile("/c", "https://127.0.0.1:8443"), /\/c\/servers\/127\.0\.0\.1_8443\.json$/);
 });
 
 test("waiting stops when the ask is decided", async () => {
@@ -70,4 +70,21 @@ test("shared helpers behave as aMessage's do", () => {
   assert.equal(detectAgent({ CLAUDECODE: "1" }), "claude-code");
   assert.deepEqual(negativeValues(["--x", "-5"], { x: { type: "string" } }), ["--x=-5"]);
   assert.ok(outOfDate("0.1.0", "0.1.1"));
+});
+
+test("credentials and links saved by 0.1 under vault keep working", async () => {
+  const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { loadCredentials } = await import("../src/config.js");
+  const dir = await mkdtemp(join(tmpdir(), "afile-"));
+  const file = join(dir, "credentials.json");
+  await writeFile(file, JSON.stringify({ "https://api.afile.sh/v1": { agent_id: "a", token: "t", connected_at: "x", vault: "https://server.example" } }));
+  const saved = await loadCredentials(file, "https://api.afile.sh/v1");
+  assert.equal(saved?.server, "https://server.example");
+  assert.equal(/** @type {any} */ (saved).vault, undefined);
+  assert.match(person.linkFile(dir, "https://server.example"), /\/servers\/server\.example\.json$/);
+  await mkdir(join(dir, "vault"));
+  await writeFile(join(dir, "vault", "server.example.json"), "{}");
+  assert.match(person.linkFile(dir, "https://server.example"), /\/vault\/server\.example\.json$/);
 });

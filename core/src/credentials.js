@@ -15,7 +15,7 @@ export async function readCredential(file, origin) {
   }
   const value = JSON.parse(text);
   if (value.origin !== origin || typeof value.accessToken !== 'string' || !value.accessToken)
-    throw new Error('Credential belongs to another provider or is incomplete');
+    throw new Error('Credential belongs to another server or is incomplete');
   return value;
 }
 
@@ -114,7 +114,7 @@ export async function localRegistration(file, origin, name, create) {
       typeof cached.redirectUri !== 'string'
     )
       throw Error(
-        'This credential file belongs to a different agent. Choose a separate file for this name and provider.',
+        'This credential file belongs to a different agent. Choose a separate file for this name and server.',
       );
     return cached;
   }

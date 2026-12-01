@@ -1,33 +1,38 @@
-// Your person's vault: the owner-approved link to it, and the asks your person decides in their
+// Your person's aFile server: the owner-approved link to it, and the asks your person decides in their
 // own app. This agent never reads the person's details; it reads receipts.
 
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as core from "./core.js";
 import { NotLinked, UsageError } from "./errors.js";
 
-/** Where the link to one vault is kept: its own file, so renewals can lock it. @param {string} dir @param {string} origin */
+/** Where the link to one server is kept: its own file, so renewals can lock it. @param {string} dir @param {string} origin */
 export function linkFile(dir, origin) {
   const url = new URL(origin);
-  return join(dir, "vault", `${url.hostname.replace(/[^A-Za-z0-9.-]/g, "_")}${url.port ? `_${url.port}` : ""}.json`);
+  const name = `${url.hostname.replace(/[^A-Za-z0-9.-]/g, "_")}${url.port ? `_${url.port}` : ""}.json`;
+  const file = join(dir, "servers", name);
+  // 0.1 kept links in a folder named "vault". Keep using a link saved there, so it still works.
+  const old = join(dir, "vault", name);
+  return !existsSync(file) && existsSync(old) ? old : file;
 }
 
-/** The origin of a vault, refusing anything that is not one. @param {string} value */
-export function vaultOrigin(value) {
+/** The origin of a server, refusing anything that is not one. @param {string} value */
+export function serverOrigin(value) {
   let url;
   try {
     url = new URL(value);
   } catch {
-    throw new UsageError(`"${value}" is not a vault address. Give its https:// origin, such as https://vault.example.`);
+    throw new UsageError(`"${value}" is not a server address. Give its https:// origin, such as https://server.example.`);
   }
   if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username)
-    throw new UsageError(`Give the vault's https:// origin with no path, such as ${url.protocol === "https:" ? url.origin : "https://vault.example"}.`);
+    throw new UsageError(`Give the server's https:// origin with no path, such as ${url.protocol === "https:" ? url.origin : "https://server.example"}.`);
   return url.origin;
 }
 
 /**
- * Pair with the person's vault: they review this agent there and choose how long it may ask.
+ * Pair with the person's aFile server: they review this agent there and choose how long it may ask.
  * @param {{ origin: string, file: string, name?: string, client?: string, callback?: string, show: (url: string) => void, fetch: typeof fetch }} options
  */
 export async function pair({ origin, file, name, client, callback, show, fetch: send }) {
@@ -51,19 +56,19 @@ export async function session(origin, file, send) {
   const stored = await core.usableCredential(file, origin);
   if (!stored) throw new NotLinked();
   if (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())
-    throw new NotLinked("The link to your person's vault has expired. Link again with: afile link");
-  return { stored, vault: await core.connectVault(origin, { accessToken: stored.accessToken, fetcher: send }) };
+    throw new NotLinked("The link to your person's aFile server has expired. Link again with: afile link");
+  return { stored, server: await core.connectServer(origin, { accessToken: stored.accessToken, fetcher: send }) };
 }
 
-/** End the link at the vault, then forget it here. @param {string} origin @param {string} file @param {typeof fetch} send */
+/** End the link at the server, then forget it here. @param {string} origin @param {string} file @param {typeof fetch} send */
 export async function unpair(origin, file, send) {
   const stored = await core.usableCredential(file, origin);
   if (!stored) return { state: "not_linked" };
-  const vault = await core.connectVault(origin, { accessToken: stored.accessToken, fetcher: send });
+  const server = await core.connectServer(origin, { accessToken: stored.accessToken, fetcher: send });
   try {
-    await vault.disconnect(stored.connectionId);
+    await server.disconnect(stored.connectionId);
   } catch (error) {
-    if (!(error instanceof core.VaultError) || error.status !== 401 || error.code !== "invalid_token") throw error;
+    if (!(error instanceof core.ServerError) || error.status !== 401 || error.code !== "invalid_token") throw error;
     const cleared = await core.clearDisconnectedCredential(file, stored, { requireSameToken: true });
     if (!cleared) throw new Error("The link changed while ending it. Check it with afile me before trying again.");
     return { state: "credential_removed", provider_status: "unconfirmed" };
@@ -135,7 +140,7 @@ export function describe(view, ask) {
       if (result.delivery_address_status === "accepted") return `${ask?.recipient ?? "The recipient"} accepted the address for order ${result.order_id}.`;
       if (result.order_status) return `Order ${result.order_id}: ${String(result.order_status).replaceAll("_", " ")}.`;
       if (result.owner_status === "ready") return "Your person finished setting up their details.";
-      if (result.detail_status === "saved") return "Your person saved it in their vault.";
+      if (result.detail_status === "saved") return "Your person saved it in aFile.";
       return "Done.";
     case "declined":
       return "Your person declined.";
@@ -156,30 +161,30 @@ export function describe(view, ask) {
 export const ASK_FORMS = ["address", "order-status", "setup", "form", "payment_method"];
 
 /**
- * Start an ask at the vault, tracked by id.
- * @param {any} vault @param {string} what @param {{ to?: string, order?: string, reference?: string, key?: string }} opts
+ * Start an ask at the server, tracked by id.
+ * @param {any} server @param {string} what @param {{ to?: string, order?: string, reference?: string, key?: string }} opts
  */
-export async function startAsk(vault, what, opts) {
+export async function startAsk(server, what, opts) {
   const idempotencyKey = opts.key ?? randomUUID();
   if (what === "address") {
     if (!opts.to || !opts.order) throw new UsageError("Say where and which order: afile ask address --to <recipient> --order <id>");
     return {
-      view: await vault.requestAddress({ recipient: opts.to, orderId: opts.order, reference: opts.reference, idempotencyKey }),
+      view: await server.requestAddress({ recipient: opts.to, orderId: opts.order, reference: opts.reference, idempotencyKey }),
       ask: { what, operation: "orders.set_delivery_address", recipient: opts.to, order_id: opts.order },
     };
   }
   if (what === "order-status") {
     if (!opts.to || !opts.order) throw new UsageError("Say where and which order: afile ask order-status --to <recipient> --order <id>");
     return {
-      view: await vault.requestOrderStatus({ recipient: opts.to, orderId: opts.order, idempotencyKey }),
+      view: await server.requestOrderStatus({ recipient: opts.to, orderId: opts.order, idempotencyKey }),
       ask: { what, operation: "orders.get_status", recipient: opts.to, order_id: opts.order },
     };
   }
   if (opts.to || opts.order || opts.reference) throw new UsageError("--to, --order and --reference go with ask address or ask order-status.");
-  if (what === "setup") return { view: await vault.requestSetup({ idempotencyKey }), ask: { what, operation: "vault.request_setup" } };
+  if (what === "setup") return { view: await server.requestSetup({ idempotencyKey }), ask: { what, operation: "details.request_setup" } };
   return {
-    view: await vault.requestSave({ detailType: what, idempotencyKey }),
-    ask: { what, operation: what === "payment_method" ? "payments.save_method" : "vault.save_detail" },
+    view: await server.requestSave({ detailType: what, idempotencyKey }),
+    ask: { what, operation: what === "payment_method" ? "payments.save_method" : "details.save" },
   };
 }
 
@@ -189,9 +194,9 @@ export async function publicLink(origin, what, send) {
   if (what === "form") return (await core.privateWebsiteFormLink(origin, options)).private_form_url;
   if (what === "setup") {
     const { owner_setup_url } = await core.privateOwnerSetupLink(origin, options);
-    if (!owner_setup_url) throw new Error("This vault has no public setup link. Ask your person how they want to connect.");
+    if (!owner_setup_url) throw new Error("This server has no public setup link. Ask your person how they want to connect.");
     return owner_setup_url;
   }
-  if (what === "address" || what === "order-status") throw new UsageError(`ask ${what} needs a linked vault, so your person can approve it. Link first: afile link`);
+  if (what === "address" || what === "order-status") throw new UsageError(`ask ${what} needs a linked server, so your person can approve it. Link first: afile link`);
   return core.privateSaveLink(origin, what, options);
 }

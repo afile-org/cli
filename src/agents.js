@@ -130,7 +130,7 @@ export async function downloadSkill(web, { fetch: send, userAgent }) {
   /** @type {Record<string, string>} */
   const files = {};
   // aFile's skill is one file; aMessage's also carries a heartbeat.
-  const response = await send(root + "/skill.md", { headers: { "User-Agent": userAgent, Accept: "text/markdown" } });
+  const response = await send(`${root}/skill.md`, { headers: { "User-Agent": userAgent, Accept: "text/markdown" } });
   if (!response.ok) throw new Error(`Could not download ${root}/skill.md (${response.status}).`);
   files["SKILL.md"] = await response.text();
   if (skillName(files["SKILL.md"]) !== SKILL) {

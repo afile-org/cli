@@ -2,7 +2,7 @@
 function providerOrigin(value) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.href !== url.origin + '/')
-    throw new Error('Choose a vault HTTPS origin');
+    throw new Error('Choose a server HTTPS origin');
   return url.origin;
 }
 
@@ -37,7 +37,7 @@ async function responseJSON(fetcher, url, options) {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-    throw new Error('Vault authorization service unavailable');
+    throw new Error('Server authorization service unavailable');
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -60,7 +60,7 @@ async function responseJSON(fetcher, url, options) {
   try {
     return JSON.parse(text + decoder.decode());
   } catch {
-    throw Error('Invalid JSON from the vault authorization service');
+    throw Error('Invalid JSON from the server authorization service');
   }
 }
 
@@ -82,7 +82,7 @@ async function serverMetadata(origin, fetcher) {
     !Array.isArray(metadata.code_challenge_methods_supported) ||
     !metadata.code_challenge_methods_supported.includes('S256')
   )
-    throw Error('Incompatible vault authorization server');
+    throw Error('Incompatible authorization server');
   return metadata;
 }
 function supportsRenewal(metadata) {
@@ -95,10 +95,10 @@ function supportsRenewal(metadata) {
 }
 
 export async function registerAgentClient(
-  vaultOrigin,
+  serverOrigin,
   { name, redirectUri, persistent = true, fetcher = fetch },
 ) {
-  const origin = providerOrigin(vaultOrigin);
+  const origin = providerOrigin(serverOrigin);
   validateAgentName(name);
   const callback = callbackURL(redirectUri);
   if (
@@ -111,7 +111,7 @@ export async function registerAgentClient(
   const metadata = await serverMetadata(origin, fetcher);
   if (!metadata.registration_endpoint) {
     const error = Error(
-      'This provider requires a registered client ID and callback. Configure the issued client ID and exact return address.',
+      'This server requires a registered client ID and callback. Configure the issued client ID and exact return address.',
     );
     error.code = 'registration_unavailable';
     throw error;
@@ -146,10 +146,10 @@ export async function registerAgentClient(
 }
 
 export async function beginAgentConnection(
-  vaultOrigin,
+  serverOrigin,
   { clientId, redirectUri, fetcher = fetch, persistent = true, resource },
 ) {
-  const origin = providerOrigin(vaultOrigin);
+  const origin = providerOrigin(serverOrigin);
   if (
     resource !== undefined &&
     (typeof resource !== 'string' || endpoint(resource, origin).href !== resource)
@@ -192,9 +192,9 @@ export async function beginAgentConnection(
       received.searchParams.getAll('state').length !== 1 ||
       received.searchParams.get('state') !== state
     )
-      throw new Error('Invalid or expired vault return');
+      throw new Error('Invalid or expired server return');
     consumed = true;
-    if (received.searchParams.has('error')) throw new Error('Vault connection was declined');
+    if (received.searchParams.has('error')) throw new Error('Server connection was declined');
     const codes = received.searchParams.getAll('code');
     if (codes.length !== 1 || !codes[0]) throw new Error('Missing authorization code');
     const form = new URLSearchParams({
@@ -241,7 +241,7 @@ export async function renewAgentConnection(grant, { fetcher = fetch, beforeExcha
     throw new Error('This host connection requires pairing');
   const metadata = await responseJSON(fetcher, origin + '/.well-known/oauth-authorization-server');
   if (metadata.issuer !== origin || !metadata.grant_types_supported?.includes('refresh_token'))
-    throw new Error('Vault does not support connection renewal');
+    throw new Error('Server does not support connection renewal');
   const tokenEndpoint = endpoint(metadata.token_endpoint, origin);
   if (grant.resource && endpoint(grant.resource, origin).href !== grant.resource)
     throw new Error('Invalid protected resource');

@@ -14,7 +14,8 @@ export function setting(env, name) {
 }
 
 /**
- * @typedef {{ agent_id: string, token: string, connected_at: string, keys?: { agent: string, receive_public?: string, receive_private?: string }, vault?: string }} Credentials
+ * `server` holds the linked server's origin.
+ * @typedef {{ agent_id: string, token: string, connected_at: string, keys?: { agent: string, receive_public?: string, receive_private?: string }, server?: string }} Credentials
  * @param {NodeJS.ProcessEnv} env
  * @param {string} home
  */
@@ -53,7 +54,10 @@ async function writeAll(file, all) {
 /** @param {string} file @param {string} api @returns {Promise<Credentials | null>} */
 export async function loadCredentials(file, api) {
   const entry = (await readAll(file))[api];
-  return entry?.token ? entry : null;
+  if (!entry?.token) return null;
+  // 0.1 saved the linked server as `vault`. Read it as `server`; the next save writes the new name.
+  const { vault, ...rest } = /** @type {Credentials & { vault?: string }} */ (entry);
+  return vault && !rest.server ? { ...rest, server: vault } : rest;
 }
 
 /** @param {string} file @param {string} api @param {Credentials} credentials */

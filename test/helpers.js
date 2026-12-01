@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { main } from "../src/main.js";
 
-export const API = "https://vault.test";
+export const API = "https://server.test";
 
 /**
- * aFile's storage API in memory, as spec/0.1/agent-storage.md describes it. The CLI tests run
- * against this; test/provider.test.js runs the same flows against the real provider.
+ * aFile's storage API in memory, as spec/0.2/agent-storage.md describes it. The CLI tests run
+ * against this; test/provider.test.js runs the same flows against the real server.
  */
 export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024 } = {}) {
   const agents = new Map();
@@ -59,8 +59,8 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     const path = url.pathname;
     if (path === "/.well-known/afile")
       return json(200, {
-        versions: ["0.1"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link"],
-        operations: ["vault.save_detail"], api_base: `${API}/v1`, save_detail_types: ["postal_address", "email", "phone", "document"],
+        versions: ["0.2"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link"],
+        operations: ["details.save"], api_base: `${API}/v1`, save_detail_types: ["postal_address", "email", "phone", "document"],
       });
     if (path === "/v1/agents" && method === "POST") {
       const agent = { id: randomUUID(), token: `avt_${randomUUID()}`, created_at: iso(Date.now()), receive_key: body?.receive_key };
@@ -148,7 +148,11 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
       }
       if (method === "DELETE") {
         let closed = 0;
-        for (const link of links.values()) if (link.item === item.id && linkState(link) === "open") (link.closed = true), closed++;
+        for (const link of links.values())
+          if (link.item === item.id && linkState(link) === "open") {
+            link.closed = true;
+            closed++;
+          }
         items.delete(item.id);
         return json(200, { id: item.id, deleted: true, links_closed: closed });
       }

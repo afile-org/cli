@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { frameItem, ITEM_TYPE } from "./core.js";
-// The aFile agent storage API, as described in spec/0.1/agent-storage.md.
+// The aFile agent storage API, as described in spec/0.2/agent-storage.md.
 
 export const DEFAULT_API = "https://api.afile.sh";
 export const DEFAULT_WEB = "https://afile.sh";
@@ -17,7 +17,7 @@ const MEANING = /** @type {Record<string, string>} */ ({
   quota_exceeded: "This agent's storage is full.",
   receive_key_missing: "This agent has no receive key at aFile.",
   link_closed: "This link is closed, expired or used up.",
-  invalid_grant: "That vault link is not live at this provider.",
+  invalid_grant: "That server link is not live at this server.",
   not_linked: "This agent is not linked to a person yet.",
   rate_limited: "Too many requests for now.",
 });
@@ -84,7 +84,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     const headers = {
       Accept: raw ? "application/octet-stream" : "application/json",
       "User-Agent": userAgent,
-      "afile-version": "0.1",
+      "afile-version": "0.2",
       ...extra,
     };
     if (auth === "required" && !token) throw new NotConnected();
@@ -177,7 +177,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     /** @param {string} escrow */
     setEscrow: (escrow) => request("PUT", "/v1/me/escrow", { body: { escrow }, auth: "required" }),
     unlinkPerson: () => request("DELETE", "/v1/me/link", { auth: "required" }),
-    /** A share or receive link at any provider, read without a token. @param {string} origin @param {string} link */
+    /** A share or receive link at any server, read without a token. @param {string} origin @param {string} link */
     publicLink: (origin, link) => request("GET", `/v1/public/links/${id(link)}`, { origin }),
     /** @param {string} origin @param {string} link */
     publicContent: (origin, link) => request("GET", `/v1/public/links/${id(link)}/content`, { origin, raw: true }),

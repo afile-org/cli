@@ -25,7 +25,7 @@ export async function login(
 ) {
   const provider = new URL(origin);
   if (provider.protocol !== 'https:' || provider.href !== provider.origin + '/')
-    throw Error('Choose a vault HTTPS origin');
+    throw Error('Choose a server HTTPS origin');
   if (name !== undefined) {
     validateAgentName(name);
     if (!file || clientId !== undefined || redirectUri !== undefined)
