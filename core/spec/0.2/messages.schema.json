@@ -85,6 +85,11 @@
           "type": "string",
           "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
           "format": "uri"
+        },
+        "link_url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+          "format": "uri"
         }
       },
       "additionalProperties": true,

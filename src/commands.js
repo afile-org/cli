@@ -118,8 +118,81 @@ async function serverOf(ctx, opts) {
   const saved = await ctx.credentials();
   const origin = saved?.server ?? new URL(ctx.api).origin;
   if (origin === new URL(DEFAULT_API).origin)
-    throw new UsageError("Linking a person and asks need your own aFile server; api.afile.sh doesn't support them yet. Give it with --server <origin>.");
+    throw new UsageError("Asks need your person's own aFile server; api.afile.sh doesn't take them yet. Give it with --server <origin>.");
   return origin;
+}
+
+/**
+ * Whether this agent links its person through its storage API with a link code (api.afile.sh,
+ * whose discovery offers person-link), rather than through a server of the person's own:
+ * not with --server, and not once linked to such a server.
+ * @param {Context} ctx @param {Options} opts
+ */
+async function linksByCode(ctx, opts) {
+  if (serverFlag(opts) || (await ctx.credentials())?.server) return false;
+  const info = await (await ctx.client()).discovery();
+  return Array.isArray(info?.profiles) && info.profiles.includes("person-link");
+}
+
+/** `ABCD-EFGH`: a link code as people read it. @param {string} code */
+const grouped = (code) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
+
+/** Where the person manages this agent: `afile.sh`. @param {any} linked */
+const linkedHost = (linked) => {
+  try {
+    return new URL(linked.server).host;
+  } catch {
+    return clean(linked.server);
+  }
+};
+
+/**
+ * Link through a code the person approves at afile.sh, signed in, then give them this agent's keys
+ * if they turned on agent recovery. Waits while the code is open; stopping the wait leaves the code
+ * working, and the next command shares the keys.
+ * @param {Context} ctx
+ */
+async function linkByCode(ctx) {
+  const client = await ctx.client({ required: true });
+  const saved = await ctx.credentials();
+  let me = await client.me();
+  const already = !!me.linked;
+  /** @type {any} */
+  let code = null;
+  if (!already) {
+    code = await client.linkCode();
+    ctx.say("Open this address and approve this agent, signed in to aFile:");
+    ctx.say(clean(code.url));
+    ctx.say(`It shows the code ${clean(grouped(code.code))}. Check that it matches.`);
+    ctx.hint(`Waiting for your person. The code works until ${moment(code.expires_at)}; Ctrl-C stops waiting, not the code.`);
+    const until = Date.parse(code.expires_at);
+    const every = Math.min(ctx.pollMs, 2000);
+    let state = code.state;
+    while (state === "waiting" && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, every));
+      state = await client.linkCodeState().then(
+        (/** @type {any} */ view) => (view.code === code.code ? view.state : "replaced"),
+        (/** @type {any} */ error) => {
+          if (error.code === "not_found") return "expired";
+          throw error;
+        },
+      );
+    }
+    if (state === "declined") throw new Error("Your person declined the link. Nothing changed.");
+    if (state === "replaced") throw new Error("A newer code replaced this one. Approve that one, or run afile link again.");
+    if (state !== "approved") throw new Error("The code expired before your person approved it. Run afile link for a new one.");
+    me = await client.me();
+    if (!me.linked) throw new Error("The code was approved, but aFile doesn't show this agent as linked. Run afile me to check.");
+  }
+  const shared = await storage.shareKeys(client, saved, me);
+  if (shared) me = shared;
+  if (ctx.json) return ctx.printJson({ linked: me.linked, code: code?.code ?? null, keys_shared: !!shared });
+  const host = linkedHost(me.linked);
+  ctx.out(ctx.c.green(already ? `Already linked to your person on ${host}.` : `Linked to your person on ${host}.`));
+  if (shared) ctx.out("Your person can now recover this agent's items.");
+  else if (!me.linked.person_key)
+    ctx.hint(`Your person can see and manage this agent's storage on ${host}. To recover its items too, they turn on agent recovery there; this agent then gives them its key on its next command.`);
+  else if (!me.linked.escrow) ctx.hint("This machine doesn't have the agent's key, so your person can't recover its items yet. Run afile link where the key is.");
 }
 
 /** A session with the linked server. @param {Context} ctx @param {Options} opts */
@@ -763,13 +836,27 @@ export const commands = {
         return;
       }
       const client = await ctx.client({ required: true });
-      const me = await client.me();
+      let me = await client.me();
       const saved = await ctx.credentials();
       if (ctx.json) return ctx.printJson({ ...me, token_source: ctx.tokenSource, server: saved?.server ?? null });
       row("Agent", clean(me.agent_id));
       row("Storage", `${storage.size(me.used_bytes)} of ${storage.size(me.quota_bytes)} · ${me.items} item${me.items === 1 ? "" : "s"} · ${me.links_open} open link${me.links_open === 1 ? "" : "s"}`);
       row("Key", saved?.keys?.agent ? await storage.keyFingerprint(saved.keys.agent) : c.yellow("not on this machine (afile connect --restore <file>)"));
-      row("Person", me.linked ? `linked to ${clean(me.linked.server)}${me.linked.person_key ? ", who can recover this agent's items" : ""}` : saved?.server ? `linked to ${clean(saved.server)}` : c.dim("not linked (afile link)"));
+      const shared = await storage.shareKeys(client, saved, me).catch(() => null);
+      if (shared) me = shared;
+      const linked = me.linked;
+      if (!linked) row("Person", saved?.server ? `linked to ${clean(saved.server)}` : c.dim("not linked (afile link)"));
+      // Linked through a code at afile.sh there is no connection; through a person's own server, there is.
+      else row("Person", linked.connection_id === null ? `linked on ${linkedHost(linked)}` : `linked to ${clean(linked.server)}`);
+      if (linked)
+        row(
+          "Recovery",
+          !linked.person_key
+            ? c.dim(`off (your person turns it on${linked.connection_id === null ? ` at ${linkedHost(linked)}` : " in aFile"})`)
+            : linked.escrow
+              ? "on: your person can recover this agent's items"
+              : c.yellow("on, but this agent hasn't given them its key (afile link where the key is)"),
+        );
       row("Token", ctx.tokenSource ?? "");
     },
   },
@@ -777,12 +864,16 @@ export const commands = {
   link: {
     group: "Account",
     usage: "link",
-    summary: "Get a link that lets your person see and manage this agent · your own aFile server only (--server)",
+    summary: "Get a link that lets your person see and manage this agent's storage",
     about: [
-      "Prints an address for your person to open. They check this agent's name, choose how long it may",
-      "ask, and approve it in aFile; the command waits until they decide. Once linked, your person",
-      "can see this agent's items and links, delete them, and recover them with their own key.",
-      "Give --name for how this agent appears to them, or a registered --client and --callback.",
+      "Prints an address and a code for your person. They open it signed in to aFile, check the code",
+      "and approve; the command waits until they decide (Ctrl-C stops waiting; the code still works",
+      "for 15 minutes). Once linked, your person can see this agent's items and links and delete them.",
+      "If they turned on agent recovery, this agent gives them its key, sealed so only they can open",
+      "it, and they can recover its items too.",
+      "With --server, links to your person's own aFile server instead: they check this agent's name,",
+      "choose how long it may ask, and approve it there. Give --name for how this agent appears to",
+      "them, or a registered --client and --callback.",
     ],
     options: {
       name: { type: "string", hint: "name", help: "How this agent appears to your person" },
@@ -791,6 +882,10 @@ export const commands = {
       ...serverOption,
     },
     async run(ctx, _args, opts) {
+      if (!opts.client && !opts.callback && (await linksByCode(ctx, opts))) {
+        if (opts.name !== undefined) throw new UsageError("--name is for your person's own aFile server (--server).");
+        return linkByCode(ctx);
+      }
       if (Boolean(opts.client) !== Boolean(opts.callback)) throw new UsageError("Give --client and --callback together.");
       if (opts.name !== undefined && opts.client) throw new UsageError("Use --name on its own, or a registered --client and --callback.");
       const name = opts.client ? undefined : core.validateAgentName(opts.name ?? ctx.agentName);
@@ -832,10 +927,28 @@ export const commands = {
   unlink: {
     group: "Account",
     usage: "unlink",
-    summary: "End the link to your person's aFile server · your own aFile server only (--server)",
-    about: ["Ends it at the server and forgets it here. Asks still waiting stay where they are."],
+    summary: "End the link to your person",
+    about: [
+      "Your person no longer sees this agent's storage, and the key they could recover it with is deleted.",
+      "With --server, ends the link to your person's own aFile server and forgets it here. Asks still",
+      "waiting stay where they are.",
+    ],
     options: serverOption,
     async run(ctx, _args, opts) {
+      if (await linksByCode(ctx, opts)) {
+        const client = await ctx.client({ required: true });
+        const me = await client.me();
+        if (!me.linked) {
+          if (ctx.json) return ctx.printJson({ state: "not_linked" });
+          ctx.out("This agent was not linked to a person.");
+          return;
+        }
+        await ctx.confirm(`End this agent's link to your person on ${linkedHost(me.linked)}?`, true);
+        await client.unlinkPerson();
+        if (ctx.json) return ctx.printJson({ state: "unlinked" });
+        ctx.out(ctx.c.green("Unlinked. Your person no longer sees this agent's storage."));
+        return;
+      }
       const origin = await serverOf(ctx, opts);
       await ctx.confirm(`End this agent's link to ${origin}?`, true);
       const result = await person.unpair(origin, person.linkFile(ctx.configDir, origin), ctx.fetch);

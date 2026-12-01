@@ -266,3 +266,69 @@ test("mcp prints a host entry for afile-mcp; add installs the skill where agents
   const removed = await run(["remove", "--agent", "claude-code", "--yes"], { fetch: offline, home: dir });
   assert.match(removed.stdout, /Removed\./);
 });
+
+/** A connected agent whose API links people by code, as api.afile.sh does. */
+async function linkable() {
+  const api = fakeApi({ personLink: true });
+  const dir = await home();
+  const cli = (/** @type {string[]} */ argv, /** @type {any} */ io = {}) => run(argv, { fetch: api.fetch, home: dir, ...io });
+  assert.equal((await cli(["connect"])).code, 0);
+  const saved = JSON.parse(await readFile(join(dir, "config", "credentials.json"), "utf8"))[API];
+  return { api, cli, saved, agent: () => [...api.agents.values()][0] };
+}
+
+test("link prints a code for afile.sh, waits for the person, then gives them the agent's key", async () => {
+  const { api, cli, saved, agent } = await linkable();
+  const recovery = await core.newReceiveKeys();
+  Object.assign(api.person, { decision: "approved", recoveryKey: recovery.public });
+  const linked = await cli(["link"]);
+  assert.equal(linked.code, 0, linked.stderr);
+  assert.match(linked.stdout, /Open this address and approve this agent, signed in to aFile:\nhttps:\/\/afile\.sh\/link\/([2-9A-HJKMNP-Z]{8})\nIt shows the code [2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}\./);
+  assert.match(linked.stdout, /Linked to your person on afile\.sh\.\nYour person can now recover this agent's items\./);
+  // Only the person's recovery key opens it, and inside are this agent's keys.
+  const opened = await core.itemKeyOf({ wrap: "receive", wrapped_key: agent().escrow }, { receivePrivate: recovery.private, receivePublic: recovery.public });
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(opened)), saved.keys);
+  const me = await cli(["me"]);
+  assert.match(me.stdout, /Person\s+linked on afile\.sh\nRecovery\s+on: your person can recover this agent's items/);
+  assert.match((await cli(["link"])).stdout, /Already linked to your person on afile\.sh\./);
+  const unlinked = await cli(["unlink", "--yes"]);
+  assert.equal(unlinked.code, 0, unlinked.stderr);
+  assert.match(unlinked.stdout, /Unlinked\./);
+  assert.equal(agent().escrow, null);
+  assert.match((await cli(["me"])).stdout, /Person\s+not linked \(afile link\)/);
+  assert.match((await cli(["unlink", "--yes"])).stdout, /This agent was not linked to a person\./);
+});
+
+test("a person who turns on recovery later gets the key on the agent's next command, once", async () => {
+  const { api, cli, agent } = await linkable();
+  api.person.decision = "approved";
+  const linked = await cli(["link"]);
+  assert.equal(linked.code, 0, linked.stderr);
+  assert.match(linked.stdout, /To recover its items too, they turn on agent recovery there/);
+  assert.match((await cli(["me"])).stdout, /Recovery\s+off \(your person turns it on at afile\.sh\)/);
+  api.person.recoveryKey = (await core.newReceiveKeys()).public;
+  // A failure never fails the command; it is only mentioned, on stderr.
+  api.person.failEscrow = true;
+  const failed = await cli(["items"]);
+  assert.equal(failed.code, 0, failed.stderr);
+  assert.match(failed.stderr, /Couldn't give your person this agent's key for recovery yet .* It tries again on the next command\./);
+  assert.equal(agent().escrow, null);
+  api.person.failEscrow = false;
+  const quiet = await cli(["items"]);
+  assert.equal(quiet.code, 0, quiet.stderr);
+  assert.equal(quiet.stderr, "");
+  assert.ok(agent().escrow);
+  const sent = () => api.requests.filter((r) => r.path === "/v1/me/escrow").length;
+  const before = sent();
+  await cli(["items"]);
+  assert.equal(sent(), before);
+});
+
+test("a declined code says so and links nothing", async () => {
+  const { api, cli, agent } = await linkable();
+  api.person.decision = "declined";
+  const declined = await cli(["link"]);
+  assert.equal(declined.code, 1);
+  assert.match(declined.stderr, /Your person declined the link\. Nothing changed\./);
+  assert.equal(agent().owner, undefined);
+});

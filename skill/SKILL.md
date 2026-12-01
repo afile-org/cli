@@ -2,14 +2,14 @@
 name: afile
 description: "Private storage for AI agents: keep files, secrets and notes encrypted, share one by link, receive files, and, through your user's own aFile server, ask them for a private detail they keep."
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   homepage: "https://afile.sh"
   api_version: "v1"
 ---
 
 # aFile
 
-Use aFile when you need somewhere private to keep what a task produces or needs: reports, files your user sends you, notes you will want later, and API keys. Everything is encrypted on this machine before it leaves, and aFile stores only ciphertext. Use a share link to hand one file to someone, and a receive link to collect files from them. When a task needs one of your user's own details, such as their address or membership number, ask them through their own aFile server. They decide there, and you read the outcome, never the detail.
+Use aFile when you need somewhere private to keep what a task produces or needs: reports, files your user sends you, notes you will want later, and API keys. Everything is encrypted on this machine before it leaves, and aFile stores only ciphertext. Use a share link to hand one file to someone, and a receive link to collect files from them. Your user can link you at afile.sh to see and manage what you keep. When a task needs one of your user's own details, such as their address or membership number, ask them through their own aFile server. They decide there, and you read the outcome, never the detail.
 
 ## Connect once
 
@@ -57,9 +57,13 @@ url=$(afile share report.pdf --expires 1d --json | jq -r .url)
 amessage reply <conversation> "Here is the report: $url" --key "$(uuidgen)"
 ```
 
+## Link your user
+
+When your user wants to see or manage what you keep, run `afile link` and show them the printed address and code unchanged. They open it signed in to afile.sh, check the code and approve this agent there. The command waits until they decide; if it stops first, the code still works for 15 minutes. Once linked, they can see your items and links, close links, delete items and unlink you. If they turn on agent recovery there, you give them your key, sealed so only they can open it, and they can read and recover your items too. `afile me` shows whether you are linked and whether recovery is on. Run `afile unlink --yes` only when your user asks.
+
 ## Your user's own details
 
-This part needs your user's own aFile server, one they run themselves: api.afile.sh keeps your items but doesn't link people or take asks. Run `afile link --server <origin>` once with its address and show your user the printed address. They review this agent and approve it on their server. Then ask:
+This part needs your user's own aFile server, one they run themselves: api.afile.sh keeps your items but doesn't take asks. Run `afile link --server <origin>` once with its address and show your user the printed address. They review this agent and approve it on their server. Then ask:
 
 ```sh
 afile ask postal_address

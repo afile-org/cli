@@ -13,7 +13,7 @@ import { configDir, credentialsFile, forgetCredentials, loadCredentials, saveCre
 import { ServerError } from "./core.js";
 import { NotLinked } from "./errors.js";
 import { clean, palette } from "./output.js";
-import { keyFingerprint, newKeys } from "./storage.js";
+import { keyFingerprint, newKeys, shareKeys } from "./storage.js";
 
 export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
@@ -311,8 +311,22 @@ export async function main(argv, io = {}) {
     },
   };
 
+  // The person turned on agent recovery after this agent linked, and the API said so on one of
+  // this run's answers: send them this agent's keys now, once. It never fails the command; a
+  // problem is only mentioned, on stderr so piped output stays clean, and the next run tries again.
+  async function shareKeysQuietly() {
+    if (!client?.escrowWanted) return;
+    try {
+      const saved = await credentials();
+      if (saved?.keys?.agent) await shareKeys(client, saved, await client.me());
+    } catch (/** @type {any} */ error) {
+      write(stderr, c.dim(`Couldn't give your person this agent's key for recovery yet (${clean(error.message).replace(/\.$/, "")}). It tries again on the next command.`));
+    }
+  }
+
   try {
     const code = await command.run(ctx, args, opts);
+    await shareKeysQuietly();
     return typeof code === "number" ? code : 0;
   } catch (error) {
     return report(ctx, stderr, error, commandName);

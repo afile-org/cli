@@ -11,15 +11,22 @@ export const API = "https://server.test";
  * aFile's storage API in memory, as spec/0.2/agent-storage.md describes it. The CLI tests run
  * against this; test/provider.test.js runs the same flows against the real server.
  */
-export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024 } = {}) {
+export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024, personLink = false } = {}) {
   const agents = new Map();
+  // With personLink, it links people as api.afile.sh does: by a code they approve at afile.sh.
+  // `person` is what they do there: decide on the agent's code the next time it checks, and turn
+  // on agent recovery with a public key. failEscrow makes PUT /v1/me/escrow answer 500.
+  const person = { decision: /** @type {string | null} */ (null), recoveryKey: /** @type {string | null} */ (null), failEscrow: false };
+  const codes = new Map();
+  let escrowWanted = false;
   const items = new Map();
   const links = new Map();
   const writes = new Map();
   const iso = (ms) => new Date(ms).toISOString();
   const etag = () => `"${randomUUID().slice(0, 8)}"`;
   const problem = (status, code) => new Response(JSON.stringify({ error: code, status, code }), { status, headers: { "content-type": "application/json" } });
-  const json = (status, value, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
+  const json = (status, value, headers = {}) =>
+    new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...(escrowWanted ? { "afile-escrow": "wanted" } : {}), ...headers } });
   const used = (agent) =>
     [...items.values()].filter((i) => i.agent === agent).reduce((n, i) => n + i.content.length + i.versions.reduce((m, v) => m + v.content.length, 0), 0) +
     [...links.values()].filter((l) => l.agent === agent && l.content).reduce((n, l) => n + l.content.length, 0);
@@ -38,8 +45,10 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     agent_id: a.id, created_at: a.created_at, quota_bytes: quota, used_bytes: used(a.id), max_item_bytes: maxItem,
     items: [...items.values()].filter((i) => i.agent === a.id).length,
     links_open: [...links.values()].filter((l) => l.agent === a.id && linkState(l) === "open").length,
-    receive_key: a.receive_key ?? null, linked: null,
+    receive_key: a.receive_key ?? null,
+    linked: a.owner ? { server: "https://afile.sh", connection_id: null, person_key: person.recoveryKey, escrow: !!a.escrow, linked_at: a.linked_at } : null,
   });
+  const codeView = (c) => ({ code: c.code, url: `https://afile.sh/link/${c.code}`, state: c.state, expires_at: c.expires_at });
   const decoded = (b64) => Buffer.from(b64 ?? "", "base64url");
   const requests = [];
 
@@ -57,10 +66,12 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     } else body = init.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, path: url.pathname, headers, body });
     const path = url.pathname;
+    escrowWanted = false;
     if (path === "/.well-known/afile")
       return json(200, {
-        versions: ["0.2"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link"],
+        versions: ["0.2"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link", ...(personLink ? ["person-link"] : [])],
         operations: ["details.save"], api_base: `${API}/v1`, save_detail_types: ["postal_address", "email", "phone", "document"],
+        ...(personLink ? { link_url: "https://afile.sh/link" } : {}),
       });
     if (path === "/v1/agents" && method === "POST") {
       const agent = { id: randomUUID(), token: `avt_${randomUUID()}`, created_at: iso(Date.now()), receive_key: body?.receive_key };
@@ -99,7 +110,33 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
       if (idem) writes.set(`${agent.id}:${idem}`, { digest: digest(body), result });
       return json(status, result);
     };
+    escrowWanted = personLink && !!agent.owner && !!person.recoveryKey && !agent.escrow && path !== "/v1/me/escrow" && path !== "/v1/me/link";
     if (path === "/v1/me" && method === "GET") return json(200, meView(agent));
+    if (personLink && path === "/v1/me/link-code" && method === "POST") {
+      const code = Array.from({ length: 8 }, () => "23456789ABCDEFGHJKMNPQRSTUVWXYZ"[Math.floor(Math.random() * 31)]).join("");
+      codes.set(agent.id, { code, state: "waiting", expires_at: iso(Date.now() + 15 * 60e3) });
+      return json(201, codeView(codes.get(agent.id)));
+    }
+    if (personLink && path === "/v1/me/link-code" && method === "GET") {
+      const c = codes.get(agent.id);
+      if (!c) return problem(404, "not_found");
+      if (c.state === "waiting" && person.decision) {
+        c.state = person.decision;
+        if (c.state === "approved") Object.assign(agent, { owner: "person", linked_at: iso(Date.now()), escrow: null });
+      }
+      return json(200, codeView(c));
+    }
+    if (personLink && path === "/v1/me/escrow" && method === "PUT") {
+      if (person.failEscrow) return problem(500, "internal_error");
+      if (!agent.owner) return problem(409, "not_linked");
+      if (!person.recoveryKey) return problem(409, "recovery_off");
+      agent.escrow = body.escrow;
+      return json(200, meView(agent));
+    }
+    if (personLink && path === "/v1/me/link" && method === "DELETE") {
+      Object.assign(agent, { owner: null, linked_at: null, escrow: null });
+      return json(200, meView(agent));
+    }
     if (path === "/v1/items" && method === "POST") {
       const content = decoded(body.content);
       if (content.length > maxItem + 28) return problem(413, "item_too_large");
@@ -177,7 +214,7 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     return problem(404, "not_found");
   };
   const agentById = (id) => [...agents.values()].find((a) => a.id === id);
-  return { fetch, agents, items, links, requests };
+  return { fetch, agents, items, links, requests, person };
 }
 
 /** @param {unknown} value */

@@ -29,6 +29,17 @@ export async function newKeys() {
   return { agent: core.newKey(), receive_public: receive.public, receive_private: receive.private };
 }
 
+/**
+ * This agent's keys, sealed to its person's recovery key and sent to aFile, when the person turned
+ * agent recovery on and has no copy from this agent yet. Only their browser opens it. Returns the
+ * new me view, or null when there was nothing to send.
+ * @param {import("./api.js").Client} client @param {any} saved @param {any} me
+ */
+export async function shareKeys(client, saved, me) {
+  if (!me?.linked?.person_key || me.linked.escrow || !saved?.keys?.agent) return null;
+  return client.setEscrow(await core.sealToReceiveKey(me.linked.person_key, new TextEncoder().encode(JSON.stringify(saved.keys))));
+}
+
 /** A short, stable way to tell two keys apart. @param {string} key */
 export async function keyFingerprint(key) {
   return (await core.sha256Hex(core.fromBase64url(key))).slice(0, 16).match(/.{4}/g)?.join("-") ?? "";

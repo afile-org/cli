@@ -19,6 +19,7 @@ const MEANING = /** @type {Record<string, string>} */ ({
   link_closed: "This link is closed, expired or used up.",
   invalid_grant: "That server link is not live at this server.",
   not_linked: "This agent is not linked to a person yet.",
+  recovery_off: "This agent's person hasn't turned on agent recovery.",
   rate_limited: "Too many requests for now.",
 });
 
@@ -67,6 +68,8 @@ export const base64url = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, 
 /** @param {ClientOptions} options */
 export function createClient({ base, token = null, userAgent, fetch: send = globalThis.fetch }) {
   const root = base.replace(/\/+$/, "");
+  // Whether the API's last answer said this agent's person wants its key (afile-escrow: wanted).
+  let escrowWanted = false;
 
   /**
    * @param {string} method
@@ -109,6 +112,7 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
       }
       throw new ApiError(response.status, problem, response.headers.get("retry-after"));
     }
+    if (auth && token && !origin) escrowWanted = response.headers.get("afile-escrow") === "wanted";
     if (raw) return new Uint8Array(await response.arrayBuffer());
     const text = await response.text();
     const data = text ? JSON.parse(text) : null;
@@ -129,6 +133,10 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     request("POST", path, { upload: { fields, content }, auth: "required", headers: { "Idempotency-Key": key } });
 
   return {
+    /** The API asked for this agent's key for its person (PUT /v1/me/escrow), on its last answer. */
+    get escrowWanted() {
+      return escrowWanted;
+    },
     /** @param {string | undefined} receiveKey */
     async register(receiveKey) {
       const { agent, token } = await request("POST", "/v1/agents", { body: receiveKey ? { receive_key: receiveKey } : {} });
@@ -175,6 +183,10 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     linkPerson: (accessToken) => request("POST", "/v1/me/link", { body: { access_token: accessToken }, auth: "required" }),
     /** @param {string} escrow */
     setEscrow: (escrow) => request("PUT", "/v1/me/escrow", { body: { escrow }, auth: "required" }),
+    /** A code for this agent's person to approve at afile.sh, replacing one still waiting. */
+    linkCode: () => request("POST", "/v1/me/link-code", { auth: "required" }),
+    /** This agent's latest link code: waiting, approved, declined or expired. */
+    linkCodeState: () => request("GET", "/v1/me/link-code", { auth: "required" }),
     unlinkPerson: () => request("DELETE", "/v1/me/link", { auth: "required" }),
     /** A share or receive link at any server, read without a token. @param {string} origin @param {string} link */
     publicLink: (origin, link) => request("GET", `/v1/public/links/${id(link)}`, { origin }),

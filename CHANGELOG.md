@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.2.1 (not yet published)
+## 0.3.0 (not yet published)
+
+- `afile link` links this agent to its person at afile.sh, with no server of their own. It prints an address and a code; the person opens it signed in with aGroup, checks the code and approves, and the command waits until they decide (Ctrl-C stops waiting; the code still works for 15 minutes). They then see and manage this agent's storage on afile.sh. `--server <origin>` links to your person's own aFile server, as before.
+- If the person turned on agent recovery, this agent seals its key to their recovery key and sends it, so they can read and recover its items in their browser. If they turn it on later, any command this agent runs sends the key once, quietly; if that fails the command still succeeds, with a note on stderr.
+- `afile unlink` ends the link at afile.sh, and deletes the copy of the key the person held.
+- `afile me` says "linked on afile.sh" and shows whether agent recovery is on.
+- The bundled skill is 0.3.0: it tells the agent how to link its user.
+
+## 0.2.1 (1 December 2026)
 
 - `afile token --rotate` replaces this agent's token, for example if it leaked. The new token is saved first and the old one stops working on the new one's first use, so a lost reply never locks the agent out. The key doesn't change.
 - `afile erase` deletes this agent at aFile with every item, earlier version and link, then forgets it on this machine. It asks first; `--yes` skips the question.
