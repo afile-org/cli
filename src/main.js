@@ -7,7 +7,6 @@ import { readFile } from "node:fs/promises";
 import { constants, homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { agents, occupant, targets } from "./agents.js";
 import { ApiError, createClient, DEFAULT_API, DEFAULT_WEB, NotConnected } from "./api.js";
 import { commands, UsageError } from "./commands.js";
 import { configDir, credentialsFile, forgetCredentials, loadCredentials, saveCredentials, setting } from "./config.js";
@@ -25,22 +24,6 @@ const ALIASES = /** @type {Record<string, string>} */ ({
   uninstall: "remove",
   ls: "items",
   rm: "delete",
-});
-
-/** The commands of the first aFile CLI, and what each became. */
-const RENAMED = /** @type {Record<string, string>} */ ({
-  "host-config": "afile mcp --print --host <mcp|claude|gemini|opencode>",
-  discover: "afile me --server <origin>",
-  directory: "afile recipients",
-  "form-link": "afile ask form",
-  "setup-link": "afile ask setup --link",
-  "save-link": "afile ask <type> --link",
-  request: "afile ask address --to <recipient> --order <id>",
-  "request-setup": "afile ask setup",
-  "request-save": "afile ask <type>",
-  "order-status": "afile ask order-status --to <recipient> --order <id>",
-  status: "afile check <ask>",
-  disconnect: "afile unlink",
 });
 
 const GLOBAL = {
@@ -130,11 +113,6 @@ export async function main(argv, io = {}) {
   }
   const commandName = commands[name] ? name : ALIASES[name];
   if (!commandName) {
-    if (RENAMED[name]) {
-      write(stderr, `${c.red(`"${clean(name)}" is now:`)} ${c.bold(RENAMED[name])}`);
-      write(stderr, c.dim("The server origin comes from afile link, or --server <origin>."));
-      return 2;
-    }
     const near = nearest(name, [...Object.keys(commands), ...Object.keys(ALIASES)]);
     write(stderr, `${c.red(`Unknown command "${clean(name)}".`)}${near ? ` Did you mean ${c.bold(near)}?` : ""}`);
     write(stderr, c.dim("See every command with: afile --help"));
@@ -146,7 +124,7 @@ export async function main(argv, io = {}) {
   let parsed;
   try {
     const options = { ...GLOBAL, ...command.options };
-    parsed = parseArgs({ args: negativeValues(rest, options), options, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: rest, options, allowPositionals: true, strict: true });
   } catch (error) {
     write(stderr, c.red(/** @type {Error} */ (error).message.replace(/\. To specify a positional.*$/s, ".")));
     write(stderr, c.dim(`See: afile ${commandName} --help`));
@@ -173,8 +151,8 @@ export async function main(argv, io = {}) {
 
   const credentials = async () => {
     const saved = await loadCredentials(file, api);
-    const fromEnv = setting(env, "TOKEN") || setting(env, "ACCESS_TOKEN");
-    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, server: saved?.server, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: setting(env, "TOKEN") ? "AFILE_TOKEN" : "AFILE_ACCESS_TOKEN" };
+    const fromEnv = setting(env, "TOKEN");
+    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, server: saved?.server, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: "AFILE_TOKEN" };
     return saved ? { ...saved, source: tilde(file) } : null;
   };
 
@@ -208,9 +186,6 @@ export async function main(argv, io = {}) {
     agentName: AGENT_NAMES[detectAgent(env) ?? ""] ?? "My agent",
     get tokenSource() {
       return tokenSource;
-    },
-    get skillCurrent() {
-      return client?.skillCurrent ?? null;
     },
     tilde,
     out: (line = "") => write(stdout, line),
@@ -307,6 +282,19 @@ export async function main(argv, io = {}) {
     async forget() {
       return forgetCredentials(file, api);
     },
+    async rotateToken() {
+      if (setting(env, "TOKEN")) throw new UsageError("This agent's token comes from AFILE_TOKEN. Unset it to rotate the saved token.");
+      const saved = await loadCredentials(file, api);
+      if (!saved) throw new NotConnected();
+      const { token: next } = await createClient({ base: api, token: saved.token, userAgent: agentName, fetch: send }).rotateToken();
+      // On disk first: if the next call fails, the new token is kept and the old one still works.
+      await saveCredentials(file, api, { ...saved, token: next });
+      // Its first use retires the old token.
+      await createClient({ base: api, token: next, userAgent: agentName, fetch: send }).me();
+      token = next;
+      client = null;
+      return { agent_id: saved.agent_id, source: tilde(file) };
+    },
     async client({ connect = false, required = false } = {}) {
       if (client) return client;
       if (!token) {
@@ -325,9 +313,6 @@ export async function main(argv, io = {}) {
 
   try {
     const code = await command.run(ctx, args, opts);
-    const current = ctx.skillCurrent;
-    if (!ctx.json && current) await noteNewerSkill(ctx, current);
-    if (setting(env, "ACCESS_TOKEN") && !setting(env, "TOKEN")) ctx.warn("AFILE_ACCESS_TOKEN is now AFILE_TOKEN. The old name works for one more release.");
     return typeof code === "number" ? code : 0;
   } catch (error) {
     return report(ctx, stderr, error, commandName);
@@ -340,7 +325,7 @@ export async function main(argv, io = {}) {
  *   api: string, configDir: string, asksFile: string, web: string | null, skillWeb: string,
  *   json: boolean, interactive: boolean, stdinIsTTY: boolean, stdoutIsTTY: boolean, pollMs: number,
  *   c: import("./output.js").Palette, width: number, userAgent: string, agentName: string,
- *   readonly tokenSource: string | null, readonly skillCurrent: string | null,
+ *   readonly tokenSource: string | null,
  *   tilde: (path: string) => string,
  *   out: (line?: string) => void, say: (line: string) => void, hint: (line: string) => void, warn: (line: string) => void,
  *   printJson: (value: unknown) => void, writeBytes: (bytes: Uint8Array) => void,
@@ -352,6 +337,7 @@ export async function main(argv, io = {}) {
  *   restore: (path: string) => Promise<any>,
  *   saveServer: (origin: string | undefined) => Promise<void>,
  *   forget: () => Promise<boolean>,
+ *   rotateToken: () => Promise<{ agent_id: string, source: string }>,
  *   client: (options?: { connect?: boolean, required?: boolean }) => Promise<import("./api.js").Client>,
  * }} Context
  */
@@ -368,27 +354,6 @@ function splitCommand(argv) {
     if (!arg.startsWith("-")) return { name: arg, rest: [...argv.slice(0, i), ...argv.slice(i + 1)] };
   }
   return { name: null, rest: argv };
-}
-
-/**
- * A negative number after an option that takes a value is that value (`--lng -97.7431`), which
- * parseArgs would refuse as ambiguous; joined as `--lng=-97.7431`, it reads as meant.
- * @param {string[]} args @param {Record<string, { type: string }>} options
- */
-export function negativeValues(args, options) {
-  /** @type {string[]} */
-  const joined = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--") return [...joined, ...args.slice(i)];
-    const name = arg.startsWith("--") && !arg.includes("=") ? arg.slice(2) : null;
-    if (name && options[name]?.type === "string" && /^-\d/.test(args[i + 1] ?? "")) {
-      joined.push(`${arg}=${args[++i]}`);
-      continue;
-    }
-    joined.push(arg);
-  }
-  return joined;
 }
 
 /** @param {Context} ctx @param {NodeJS.WritableStream} stderr @param {unknown} error @param {string} command */
@@ -463,28 +428,6 @@ function serverMessage(error) {
   );
 }
 
-/** Tell the user when an agent here still has another version of the skill. @param {Context} ctx @param {string} current */
-async function noteNewerSkill(ctx, current) {
-  const found = agents({ home: ctx.home, env: ctx.env }).filter((agent) => agent.installed);
-  const plan = targets(found, { global: true, cwd: ctx.cwd });
-  for (const { dir } of plan) {
-    const here = await occupant(dir).catch(() => null);
-    if (here?.kind === "ours" && here.version && outOfDate(here.version, current)) {
-      ctx.hint(`A newer aFile skill is out (${clean(current)}). Update your agents with: afile add`);
-      return;
-    }
-  }
-}
-
-/**
- * Whether a copy of the skill is out of date: any other version than the current one. Versions
- * follow the aFile protocol (0.1.x), so a new one can be lower than an old copy; "older" would
- * miss it. @param {string} installed @param {string} current
- */
-export function outOfDate(installed, current) {
-  return installed.trim() !== current.trim();
-}
-
 /** @param {string} word @param {string[]} candidates */
 function nearest(word, candidates) {
   /** @param {string} a @param {string} b */
@@ -545,7 +488,7 @@ function mainHelp(c) {
     "  afile receive --expires 1h",
     '  printf %s "$OPENAI_API_KEY" | afile secret OPENAI_API_KEY',
     "  afile run --secret OPENAI_API_KEY -- python agent.py",
-    "  afile ask address --to northline --order 1846",
+    "  afile ask postal_address --server https://afile.example.com   (your own aFile server only)",
     "  afile add",
     "",
     c.dim("https://afile.sh · https://github.com/afile-org/cli"),

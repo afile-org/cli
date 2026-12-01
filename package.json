@@ -1,6 +1,6 @@
 {
   "name": "@afile/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Private storage for AI agents: files, secrets and notes, encrypted. aFile's command-line tools and local MCP server.",
   "type": "module",
   "bin": {

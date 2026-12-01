@@ -67,7 +67,6 @@ export const base64url = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, 
 /** @param {ClientOptions} options */
 export function createClient({ base, token = null, userAgent, fetch: send = globalThis.fetch }) {
   const root = base.replace(/\/+$/, "");
-  let skillCurrent = /** @type {string | null} */ (null);
 
   /**
    * @param {string} method
@@ -100,7 +99,6 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
       payload = JSON.stringify(body);
     }
     const response = await send(url, { method, headers, body: payload, redirect: "error" });
-    skillCurrent = response.headers.get("agent-skill-current") ?? skillCurrent;
     if (!response.ok) {
       const text = await response.text();
       let problem = null;
@@ -131,9 +129,6 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     request("POST", path, { upload: { fields, content }, auth: "required", headers: { "Idempotency-Key": key } });
 
   return {
-    get skillCurrent() {
-      return skillCurrent;
-    },
     /** @param {string | undefined} receiveKey */
     async register(receiveKey) {
       const { agent, token } = await request("POST", "/v1/agents", { body: receiveKey ? { receive_key: receiveKey } : {} });
@@ -141,6 +136,10 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     },
     discovery: () => request("GET", "/.well-known/afile"),
     me: () => request("GET", "/v1/me", { auth: "required" }),
+    /** A new token; the old one works until the new one is first used. */
+    rotateToken: () => request("POST", "/v1/me/token", { auth: "required" }),
+    /** Delete this agent with every item and link it has. */
+    deleteAgent: () => request("DELETE", "/v1/me", { auth: "required" }),
     /** @param {string} receiveKey */
     setReceiveKey: (receiveKey) => request("PUT", "/v1/me/receive-key", { body: { receive_key: receiveKey }, auth: "required" }),
     /** @param {string} [cursor] @param {number} [limit] */

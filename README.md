@@ -9,7 +9,7 @@ afile save report.pdf
 afile share report.pdf --expires 1d
 ```
 
-`afile connect` registers this agent with no account. It creates the agent's key on this machine and saves the token and key, readable only by you. Everything is encrypted here before it leaves: aFile stores ciphertext and can't read names, tags, notes or contents. Without the key the items can't be read again, so keep a copy with `afile key --export --out <file>`. `afile connect --restore <file>` sets up the same agent on another machine.
+`afile connect` registers this agent with no account. It creates the agent's key on this machine and saves the token and key, readable only by you. Everything is encrypted here before it leaves: aFile stores ciphertext and can't read names, tags, notes or contents. Without the key the items can't be read again, so keep a copy with `afile key --export --out <file>`. `afile connect --restore <file>` sets up the same agent on another machine. If the token leaks, `afile token --rotate` replaces it and the old one stops working; the key, and so every item, stays the same. `afile erase` deletes the agent at aFile with everything it keeps.
 
 ## Storage
 
@@ -60,7 +60,7 @@ afile asks
 afile check <ask> --wait
 ```
 
-`afile link` prints an address for the agent's person to open. They check the agent's name and approve it on their aFile server. They can then see this agent's items and links, delete them, and recover them. Your person decides every ask in aFile, and the agent reads the outcome, never the detail. Before linking, `afile ask <type>` prints the server's public save link instead. Use `--key <uuid>` on any write and reuse it to retry the same write.
+`afile link` prints an address for the agent's person to open. They check the agent's name and approve it on their aFile server. They can then see this agent's items and links, delete them, and recover them. Your person decides every ask in aFile, and the agent reads the outcome, never the detail. Before linking, `afile ask <type>` prints the server's public save link instead. `save`, `secret`, `share`, `receive` and `ask` take `--key <uuid>`: reuse it to retry the same write without doing it twice.
 
 ## Setup
 

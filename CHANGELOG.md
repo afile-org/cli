@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (not yet published)
+
+- `afile token --rotate` replaces this agent's token, for example if it leaked. The new token is saved first and the old one stops working on the new one's first use, so a lost reply never locks the agent out. The key doesn't change.
+- `afile erase` deletes this agent at aFile with every item, earlier version and link, then forgets it on this machine. It asks first; `--yes` skips the question.
+- `--key <uuid>` is listed only on the commands that take it: `save`, `secret`, `share`, `receive` and `ask`.
+- Removed code for releases that never shipped: the old command names, the `AFILE_ACCESS_TOKEN` fallback, the newer-skill notice and the negative-number guard.
+
 ## 0.2.0 (1 December 2026)
 
 Breaking: protocol draft 0.2, where a person's own aFile server is called a server, not a vault.

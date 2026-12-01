@@ -16,7 +16,7 @@ async function agent() {
   return { api, dir, cli };
 }
 
-test("help lists every group in aMessage's layout, and typos get a suggestion", async () => {
+test("help lists every group of commands, and typos get a suggestion", async () => {
   const dir = await home();
   const { fetch } = fakeApi();
   const help = await run(["--help"], { fetch, home: dir });
@@ -27,9 +27,6 @@ test("help lists every group in aMessage's layout, and typos get a suggestion", 
   const typo = await run(["shre"], { fetch, home: dir });
   assert.equal(typo.code, 2);
   assert.match(typo.stderr, /Did you mean share\?/);
-  const old = await run(["save-link"], { fetch, home: dir });
-  assert.equal(old.code, 2);
-  assert.match(old.stderr, /"save-link" is now: afile ask <type> --link/);
   const bad = await run(["items", "--nope"], { fetch, home: dir });
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /See: afile items --help/);

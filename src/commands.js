@@ -884,6 +884,43 @@ export const commands = {
     },
   },
 
+  token: {
+    group: "Account",
+    usage: "token --rotate",
+    summary: "Replace this agent's token, for example if it leaked",
+    about: [
+      "aFile gives a new token, saved here in place of the old one, which stops working at once.",
+      "The key doesn't change, so every item stays readable. Export the key again: earlier exports hold the old token.",
+    ],
+    options: { rotate: { type: "boolean", help: "Get a new token and retire the old one" } },
+    async run(ctx, _args, opts) {
+      if (!opts.rotate) throw new UsageError("Say what to do: afile token --rotate");
+      const result = await ctx.rotateToken();
+      if (ctx.json) return ctx.printJson({ agent_id: result.agent_id, rotated: true });
+      ctx.out(ctx.c.green(`New token saved in ${result.source}. The old one no longer works.`));
+      ctx.hint("Earlier key exports hold the old token. Export again: afile key --export --out <file>");
+    },
+  },
+
+  erase: {
+    group: "Account",
+    usage: "erase",
+    summary: "Delete this agent at aFile, with every item and link, and forget it here",
+    about: ["There's no undo: the items, their earlier versions and every link go at once. Use --yes to skip the question."],
+    async run(ctx) {
+      const client = await ctx.client({ required: true });
+      const me = await client.me();
+      await ctx.confirm(
+        `Delete agent ${clean(me.agent_id)} and its ${me.items} item${me.items === 1 ? "" : "s"} at aFile? There's no undo.`,
+        false,
+      );
+      const result = await client.deleteAgent();
+      await ctx.forget();
+      if (ctx.json) return ctx.printJson(result);
+      ctx.out(`Deleted agent ${clean(result.agent_id)}: ${result.items_deleted} item${result.items_deleted === 1 ? "" : "s"}, ${result.links_closed} open link${result.links_closed === 1 ? "" : "s"} closed. Forgot it on this machine.`);
+    },
+  },
+
   logout: {
     group: "Account",
     usage: "logout",
@@ -974,10 +1011,10 @@ export const commands = {
     usage: "mcp",
     summary: "Run aFile as a local MCP server, with this agent's storage tools",
     about: [
-      "For agents like Claude Code: claude mcp add afile -- afile mcp",
       "It speaks MCP over stdin and stdout, with list_items, save_item, get_item and share_item, and,",
       "once linked to your person's aFile server, its asks to your person. It uses the same token and",
       "key as this CLI. afile-mcp runs the same server.",
+      "For agents like Claude Code: claude mcp add afile -- afile mcp",
       "--print prints a settings entry instead, for Claude Code, Gemini CLI or OpenCode.",
       "For OpenCode it matches the installed version: mcp.afile for 1.x, mcp.servers.afile for 2.x.",
     ],

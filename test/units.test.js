@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { detectAgent, negativeValues, outOfDate } from "../src/main.js";
+import { detectAgent } from "../src/main.js";
 import * as storage from "../src/storage.js";
 import * as person from "../src/server.js";
 
@@ -66,10 +66,8 @@ test("waiting stops when the ask is decided", async () => {
   assert.equal(checks, 3);
 });
 
-test("shared helpers behave as aMessage's do", () => {
+test("the agent running the CLI is named from its environment", () => {
   assert.equal(detectAgent({ CLAUDECODE: "1" }), "claude-code");
-  assert.deepEqual(negativeValues(["--x", "-5"], { x: { type: "string" } }), ["--x=-5"]);
-  assert.ok(outOfDate("0.1.0", "0.1.1"));
 });
 
 test("credentials and links saved by 0.1 under vault keep working", async () => {
