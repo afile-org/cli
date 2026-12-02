@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import { agents, chooseAgents, downloadSkill, occupant, removeSkill, SKILL, targets, writeSkill } from "./agents.js";
+import { agents, chooseAgents, downloadSkill, earlierTargets, occupant, removeSkill, SKILL, targets, writeSkill } from "./agents.js";
 import { UsageError } from "./errors.js";
 import { clean, moment } from "./output.js";
 import { uuidIn } from "./refs.js";
@@ -769,13 +769,19 @@ export const commands = {
         }
       }
       if (!writable.length) throw new Error("Nothing to add.");
+      // An old copy where an agent also still looks would load twice, so it moves.
+      /** @type {typeof plan} */
+      const stale = [];
+      if (global) for (const target of earlierTargets(chosen, all)) if ((await occupant(target.dir)).kind === "ours") stale.push(target);
       if (!ctx.json) {
         ctx.out(`The aFile skill${skill.version ? ` ${skill.version}` : ""} goes to:`);
         for (const target of writable) ctx.out(`  ${c.bold(target.names.join(", "))}\n    ${c.dim(ctx.tilde(target.dir))}`);
+        for (const target of stale) ctx.out(`It moves out of the folder ${target.names.join(", ")} used before:\n    ${c.dim(ctx.tilde(target.dir))}`);
       }
       if (ctx.interactive) await ctx.confirm("Add it?", true);
       for (const target of writable) await writeSkill(target.dir, skill.files);
-      if (ctx.json) return ctx.printJson({ version: skill.version, added: writable });
+      for (const target of stale) await removeSkill(target.dir);
+      if (ctx.json) return ctx.printJson({ version: skill.version, added: writable, removed: stale });
       ctx.out(c.green("Added."));
       ctx.hint('Ask your agent something like: "Save this report in aFile and give me a link that works for a day."');
     },
@@ -790,7 +796,7 @@ export const commands = {
       const all = agents({ home: ctx.home, env: ctx.env });
       const chosen = opts.agent?.length ? chooseAgents(all, opts.agent) : all;
       const current = targets(chosen, { global: !opts.project, cwd: ctx.cwd });
-      const plan = current;
+      const plan = opts.project ? current : [...current, ...earlierTargets(chosen, all)];
       /** @type {typeof plan} */
       const found = [];
       for (const target of plan) if ((await occupant(target.dir)).kind === "ours") found.push(target);

@@ -1,6 +1,6 @@
 {
   "name": "@afile/cli",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Agents store files and share them: files and notes, encrypted. aFile's command-line tools and local MCP server.",
   "type": "module",
   "bin": {

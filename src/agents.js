@@ -4,12 +4,13 @@
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export const SKILL = "afile";
 
 /**
- * @typedef {{ id: string, name: string, project: string, global: string, installed: boolean }} Agent
+ * `earlier` holds global folders this CLI used to write to for that agent.
+ * @typedef {{ id: string, name: string, project: string, global: string, earlier: string[], installed: boolean }} Agent
  * @param {{ home: string, env: NodeJS.ProcessEnv }} where
  * @returns {Agent[]}
  */
@@ -22,7 +23,7 @@ export function agents({ home, env }) {
   /** @type {[string, string, string, string, string | false][]} id, name, project folder, global folder, what shows it is installed */
   const table = [
     ["claude-code", "Claude Code", ".claude/skills", join(claude, "skills"), claude],
-    ["codex", "Codex", ".agents/skills", join(codex, "skills"), codex],
+    ["codex", "Codex", ".agents/skills", join(home, ".agents/skills"), codex],
     ["cursor", "Cursor", ".agents/skills", join(home, ".cursor/skills"), join(home, ".cursor")],
     ["gemini-cli", "Gemini CLI", ".agents/skills", join(home, ".gemini/skills"), join(home, ".gemini")],
     ["github-copilot", "GitHub Copilot", ".agents/skills", join(home, ".copilot/skills"), join(home, ".copilot")],
@@ -40,11 +41,16 @@ export function agents({ home, env }) {
     ["windsurf", "Windsurf", ".windsurf/skills", join(home, ".codeium/windsurf/skills"), join(home, ".codeium/windsurf")],
     ["universal", "Any agent that reads .agents/skills", ".agents/skills", join(config, "agents/skills"), false],
   ];
+  // Codex still reads $CODEX_HOME/skills, though its docs now say ~/.agents/skills, and it loads
+  // a copy from each. CLI 0.4.0 and earlier put the skill there.
+  /** @type {Record<string, string[]>} */
+  const earlier = { codex: [join(codex, "skills")] };
   return table.map(([id, name, project, global, marker]) => ({
     id,
     name,
     project,
     global,
+    earlier: earlier[id] ?? [],
     installed: marker ? existsSync(marker) : false,
   }));
 }
@@ -79,6 +85,26 @@ export function targets(chosen, { global, cwd }) {
   for (const agent of chosen) {
     const dir = join(global ? agent.global : join(cwd, agent.project), SKILL);
     byDir.set(dir, [...(byDir.get(dir) ?? []), agent.name]);
+  }
+  return [...byDir].map(([dir, names]) => ({ dir, names }));
+}
+
+/**
+ * Each skill folder this CLI used to write to for the chosen agents, once, leaving out any
+ * folder that is some agent's global folder now (CODEX_HOME could point there).
+ * @param {Agent[]} chosen
+ * @param {Agent[]} all
+ */
+export function earlierTargets(chosen, all) {
+  const current = new Set(all.map((agent) => resolve(agent.global)));
+  /** @type {Map<string, string[]>} */
+  const byDir = new Map();
+  for (const agent of chosen) {
+    for (const folder of agent.earlier) {
+      if (current.has(resolve(folder))) continue;
+      const dir = join(folder, SKILL);
+      byDir.set(dir, [...(byDir.get(dir) ?? []), agent.name]);
+    }
   }
   return [...byDir].map(([dir, names]) => ({ dir, names }));
 }

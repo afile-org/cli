@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2 December 2026)
+
+- `afile add` puts Codex's copy of the skill in `~/.agents/skills/afile`, where Codex's docs now say user skills go, and where `npx skills add` puts it. It was `~/.codex/skills/afile` (`$CODEX_HOME/skills`), a folder Codex still reads but calls deprecated.
+- Codex loads a skill from both folders, so `afile add` takes the old copy out of `~/.codex/skills` when it adds the new one, and `afile remove` removes both. A different skill named afile there is left alone.
+
 ## 0.4.0 (2 December 2026)
 
 aFile is files and notes now. Secrets and asks moved to aSecret, aFile's sibling: `npm i -g @asecret/cli`.

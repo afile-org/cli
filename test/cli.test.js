@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createClient } from "../src/api.js";
@@ -223,6 +223,36 @@ test("mcp prints a host entry for afile-mcp; add installs the skill where agents
   assert.match(skill, /^---\nname: afile\n/);
   const removed = await run(["remove", "--agent", "claude-code", "--yes"], { fetch: offline, home: dir });
   assert.match(removed.stdout, /Removed\./);
+});
+
+test("Codex gets the skill in ~/.agents/skills, and the copy in ~/.codex/skills goes, so it doesn't load twice", async () => {
+  const dir = await home();
+  const offline = async () => new Response("", { status: 503 });
+  const old = join(dir, ".codex", "skills", "afile");
+  const putOld = async () => {
+    await mkdir(old, { recursive: true });
+    await writeFile(join(old, "SKILL.md"), '---\nname: afile\nmetadata:\n  version: "0.4.0"\n---\nOld.\n');
+  };
+  await putOld();
+  const added = await run(["add", "--agent", "codex"], { fetch: offline, home: dir });
+  assert.equal(added.code, 0, added.stderr);
+  assert.match(added.stdout, /~\/\.agents\/skills\/afile/);
+  assert.match(added.stdout, /It moves out of the folder Codex used before:\n {4}~\/\.codex\/skills\/afile/);
+  assert.match(await readFile(join(dir, ".agents", "skills", "afile", "SKILL.md"), "utf8"), /^---\nname: afile\n/);
+  assert.equal(existsSync(old), false);
+
+  await putOld();
+  const removed = await run(["remove", "--agent", "codex", "--yes"], { fetch: offline, home: dir });
+  assert.match(removed.stdout, /~\/\.agents\/skills\/afile\n {2}~\/\.codex\/skills\/afile\n/);
+  assert.equal(existsSync(join(dir, ".agents", "skills", "afile")), false);
+  assert.equal(existsSync(old), false);
+
+  // Somebody else's skill named afile stays where it is.
+  await mkdir(old, { recursive: true });
+  await writeFile(join(old, "SKILL.md"), "---\nname: something-else\n---\n");
+  const json = JSON.parse((await run(["add", "--agent", "codex", "--json"], { fetch: offline, home: dir })).stdout);
+  assert.deepEqual(json.removed, []);
+  assert.equal(existsSync(join(old, "SKILL.md")), true);
 });
 
 /** A connected agent whose API links people by code, as api.afile.sh does. */
