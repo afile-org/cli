@@ -1,6 +1,6 @@
 ---
 name: afile
-description: "Private storage for AI agents: keep files, secrets and notes encrypted, share one by link, receive files, and, through your user's own aFile server, ask them for a private detail they keep."
+description: "Private storage for AI agents: keep files, secrets and notes encrypted, share one by link, receive files, and ask your user to save a private detail they keep, then learn only that it's saved."
 metadata:
   version: "0.3.0"
   homepage: "https://afile.sh"
@@ -9,7 +9,7 @@ metadata:
 
 # aFile
 
-Use aFile when you need somewhere private to keep what a task produces or needs: reports, files your user sends you, notes you will want later, and API keys. Everything is encrypted on this machine before it leaves, and aFile stores only ciphertext. Use a share link to hand one file to someone, and a receive link to collect files from them. Your user can link you at afile.sh to see and manage what you keep. When a task needs one of your user's own details, such as their address or membership number, ask them through their own aFile server. They decide there, and you read the outcome, never the detail.
+Use aFile when you need somewhere private to keep what a task produces or needs: reports, files your user sends you, notes you will want later, and API keys. Everything is encrypted on this machine before it leaves, and aFile stores only ciphertext. Use a share link to hand one file to someone, and a receive link to collect files from them. Your user can link you at afile.sh to see and manage what you keep. When a task needs one of your user's own details, such as their address or membership number, ask them for it in aFile. They decide there, and you read the outcome, never the detail.
 
 ## Connect once
 
@@ -63,17 +63,19 @@ When your user wants to see or manage what you keep, run `afile link` and show t
 
 ## Your user's own details
 
-This part needs your user's own aFile server, one they run themselves: api.afile.sh keeps your items but doesn't take asks. Run `afile link --server <origin>` once with its address and show your user the printed address. They review this agent and approve it on their server. Then ask:
+Once your user linked you (`afile link`), ask them to save a detail in aFile, or to set aFile up:
 
 ```sh
 afile ask postal_address
-afile ask address --to northline --order 1846 --wait
-afile ask form
+afile ask setup
 afile asks
 afile check <ask> --wait
+afile cancel <ask>
 ```
 
-Show the printed review link unchanged and say why the task needs the detail. Wait for `confirmed` before you continue the task. A declined, expired or canceled ask ends that step: tell your user and leave it pending. Before linking, `afile ask <type> --server <origin>` prints that server's public save link instead.
+Show the printed review link unchanged and say why the task needs the detail. They open it signed in to afile.sh, choose or add the detail in their browser, and send you their answer. You learn only that it's saved or ready, never the detail. Wait for `confirmed` before you continue the task. A declined, expired or canceled ask ends that step: tell your user and leave it pending. An ask waits 15 minutes. Before linking, `afile ask <type>` prints a public save page instead, which isn't tracked.
+
+Payment methods, website forms and deliveries to merchants (`afile ask payment_method`, `afile ask form`, `afile ask address --to <recipient> --order <id>`) need your user's own aFile server, one they run themselves. Link to it with `afile link --server <origin>`; asks then go there.
 
 ## Setup
 

@@ -7,7 +7,7 @@ import { basename, resolve } from "node:path";
 import { agents, chooseAgents, downloadSkill, occupant, removeSkill, SKILL, targets, writeSkill } from "./agents.js";
 import { DEFAULT_API } from "./api.js";
 import * as core from "./core.js";
-import { UsageError } from "./errors.js";
+import { NotLinked, UsageError } from "./errors.js";
 import { clean, moment } from "./output.js";
 import { uuidIn } from "./refs.js";
 import * as storage from "./storage.js";
@@ -123,6 +123,26 @@ async function serverOf(ctx, opts) {
 }
 
 /**
+ * Asking through the storage API, for an agent that links its person with a code (afile.sh): not
+ * with --server, not once linked to a server of the person's own, and only when the API takes asks
+ * (agent-http). Null otherwise: asks then go to the person's own server.
+ * @param {Context} ctx @param {Options} opts
+ */
+async function asksByCode(ctx, opts) {
+  if (serverFlag(opts) || (await ctx.credentials())?.server) return null;
+  const client = await ctx.client({ required: true });
+  const info = await client.discovery();
+  const profiles = Array.isArray(info?.profiles) ? info.profiles : [];
+  if (!profiles.includes("person-link") || !profiles.includes("agent-http")) return null;
+  return { client, info, origin: new URL(ctx.api).origin };
+}
+
+/** Where this agent's asks go, and so where they are remembered. @param {Context} ctx @param {Options} opts */
+async function askOrigin(ctx, opts) {
+  return (await asksByCode(ctx, opts))?.origin ?? (await serverOf(ctx, opts));
+}
+
+/**
  * Whether this agent links its person through its storage API with a link code (api.afile.sh,
  * whose discovery offers person-link), rather than through a server of the person's own:
  * not with --server, and not once linked to such a server.
@@ -197,6 +217,11 @@ async function linkByCode(ctx) {
 
 /** A session with the linked server. @param {Context} ctx @param {Options} opts */
 async function linkedServer(ctx, opts) {
+  const hosted = await asksByCode(ctx, opts);
+  if (hosted) {
+    if (!(await hosted.client.me()).linked) throw new NotLinked("This agent isn't linked to a person yet.");
+    return { origin: hosted.origin, server: person.hostedServer(hosted.client) };
+  }
   const origin = await serverOf(ctx, opts);
   return { origin, ...(await person.session(origin, person.linkFile(ctx.configDir, origin), ctx.fetch)) };
 }
@@ -660,16 +685,18 @@ export const commands = {
   ask: {
     group: "Your person",
     usage: "ask <detail>",
-    summary: "Ask your person to save, share or deliver a detail they keep · your own aFile server only (--server)",
+    summary: "Ask your person to save a detail they keep, or set up aFile; or, on their own server, deliver one",
     about: [
       "Your person decides in aFile; this agent reads the outcome, never the detail itself.",
+      "  ask <type>    save a detail: postal_address, email, phone, membership, secure_note,",
+      "                api_key, password, id_number or document",
+      "  ask setup     set up several details",
+      "Linked on afile.sh (afile link), your person answers there. Their own aFile server (--server) also takes:",
+      "  ask payment_method    ask form    fill in a website form from aFile",
       "  ask address --to <recipient> --order <id>    deliver their address for an order",
       "  ask order-status --to <recipient> --order <id>",
-      "  ask <type>    save a detail: postal_address, email, phone, membership, secure_note,",
-      "                api_key, password, id_number, document or payment_method",
-      "  ask setup     set up several details    ask form    fill in a website form from aFile",
-      "Show the printed link to your person. With --link, or before this agent is linked, ask prints the",
-      "server's public link instead, which is not tracked. --wait checks until your person decides.",
+      "Show the printed link to your person. With --link, or before this agent is linked, ask prints a",
+      "public link instead, which is not tracked. --wait checks until your person decides.",
     ],
     options: {
       to: { type: "string", hint: "recipient", help: "The merchant to deliver to (afile recipients)" },
@@ -682,18 +709,25 @@ export const commands = {
     },
     async run(ctx, args, opts) {
       const what = oneOf(args[0], [...person.ASK_FORMS, ...core.detailTypes.filter((t) => !person.ASK_FORMS.includes(t))], "detail");
-      const origin = await serverOf(ctx, opts);
-      const file = person.linkFile(ctx.configDir, origin);
-      const linked = what !== "form" && !opts.link && (await core.readCredential(file, origin).catch(() => null));
-      if (!linked) {
-        const url = await person.publicLink(origin, what, ctx.fetch);
+      const hosted = await asksByCode(ctx, opts);
+      const origin = hosted ? hosted.origin : await serverOf(ctx, opts);
+      /** @type {any} */
+      let server = null;
+      if (hosted) {
+        if (what !== "form" && !opts.link && (await hosted.client.me()).linked) server = person.hostedServer(hosted.client);
+      } else {
+        const file = person.linkFile(ctx.configDir, origin);
+        const linked = what !== "form" && !opts.link && (await core.readCredential(file, origin).catch(() => null));
+        if (linked) server = (await person.session(origin, file, ctx.fetch)).server;
+      }
+      if (!server) {
+        const url = hosted ? person.hostedLink(hosted.info, what) : await person.publicLink(origin, what, ctx.fetch);
         if (ctx.json) return ctx.printJson({ url, tracked: false });
         ctx.out(clean(url));
         ctx.hint("Show this link to your person and tell them why the task needs it.");
         if (what !== "form" && !opts.link) ctx.hint("Link your person to track asks: afile link");
         return;
       }
-      const { server } = await person.session(origin, file, ctx.fetch);
       const { view, ask } = await person.startAsk(server, what, opts);
       await person.rememberAsk(ctx.asksFile, origin, { ...ask, id: view.request_id, review_url: view.review_url, expires_at: view.expires_at, created_at: new Date().toISOString() });
       const final = opts.wait ? await person.waitFor(() => server.status(view.request_id, person.expected({ ...ask, id: view.request_id, created_at: "" })), { every: ctx.pollMs }) : view;
@@ -710,10 +744,10 @@ export const commands = {
   asks: {
     group: "Your person",
     usage: "asks",
-    summary: "List this agent's asks and where each stands · your own aFile server only (--server)",
+    summary: "List this agent's asks and where each stands",
     options: serverOption,
     async run(ctx, _args, opts) {
-      const origin = await serverOf(ctx, opts);
+      const origin = await askOrigin(ctx, opts);
       const known = await person.asksAt(ctx.asksFile, origin);
       if (!known.length) {
         if (ctx.json) return ctx.printJson({ data: [] });
@@ -741,7 +775,7 @@ export const commands = {
   check: {
     group: "Your person",
     usage: "check <ask>",
-    summary: "Read one ask, or wait for the decision with --wait · your own aFile server only (--server)",
+    summary: "Read one ask, or wait for the decision with --wait",
     options: { wait: { type: "boolean", help: "Wait until your person decides" }, ...serverOption },
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");
@@ -761,7 +795,7 @@ export const commands = {
   cancel: {
     group: "Your person",
     usage: "cancel <ask>",
-    summary: "Cancel an ask that is still waiting · your own aFile server only (--server)",
+    summary: "Cancel an ask that is still waiting",
     options: serverOption,
     async run(ctx, args, opts) {
       if (!args[0]) throw new UsageError("Say which ask: its id.");

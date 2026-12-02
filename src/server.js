@@ -188,6 +188,50 @@ export async function startAsk(server, what, opts) {
   };
 }
 
+/**
+ * Asks through the agent's own storage API (api.afile.sh), for an agent linked to its person with
+ * a code: its storage token stands for the connection, and the person answers signed in at
+ * afile.sh. The same calls as a self-hosted server's connection, for what the hosted API takes.
+ * @param {import("./api.js").Client} client
+ */
+export function hostedServer(client) {
+  const elsewhere = (/** @type {string} */ what) =>
+    new UsageError(`afile.sh doesn't take ${what} yet. Your person's own aFile server does: --server <origin>.`);
+  return {
+    /** @param {{ idempotencyKey: string }} options */
+    requestSetup: async ({ idempotencyKey }) => client.ask({ operation: "details.request_setup" }, idempotencyKey),
+    /** @param {{ detailType: string, idempotencyKey: string }} options */
+    requestSave: async ({ detailType, idempotencyKey }) => {
+      if (detailType === "payment_method") throw elsewhere("payment methods");
+      return client.ask({ operation: "details.save", detail_type: detailType }, idempotencyKey);
+    },
+    requestAddress: async () => {
+      throw elsewhere("deliveries to merchants");
+    },
+    requestOrderStatus: async () => {
+      throw elsewhere("order status checks");
+    },
+    /** @param {string} id */
+    status: (id) => client.askStatus(id),
+    /** @param {string} id */
+    cancel: (id) => client.cancelAsk(id),
+  };
+}
+
+/**
+ * The page a person opens without an ask, at afile.sh (from the API's link_url): a save page for a
+ * kind of detail, or My details for setup. Not tracked.
+ * @param {any} info the API's discovery @param {string} what
+ */
+export function hostedLink(info, what) {
+  const site = new URL(info.link_url).origin;
+  if (what === "setup") return `${site}/details`;
+  if (what === "payment_method") throw new UsageError("afile.sh doesn't take payment methods yet. Your person's own aFile server does: --server <origin>.");
+  if (what === "address" || what === "order-status" || what === "form")
+    throw new UsageError(`ask ${what} needs your person's own aFile server: --server <origin>.`);
+  return `${site}/details/save/${what}`;
+}
+
 /** A public link for the person, which needs no link and is not tracked. @param {string} origin @param {string} what @param {typeof fetch} send */
 export async function publicLink(origin, what, send) {
   const options = { fetcher: send };

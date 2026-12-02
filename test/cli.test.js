@@ -4,6 +4,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import * as core from "../src/core.js";
+import { storageServer } from "../src/mcp.js";
 import { API, fakeApi, home, run } from "./helpers.js";
 
 /** A connected agent with its own fake server and home folder. */
@@ -274,7 +275,7 @@ async function linkable() {
   const cli = (/** @type {string[]} */ argv, /** @type {any} */ io = {}) => run(argv, { fetch: api.fetch, home: dir, ...io });
   assert.equal((await cli(["connect"])).code, 0);
   const saved = JSON.parse(await readFile(join(dir, "config", "credentials.json"), "utf8"))[API];
-  return { api, cli, saved, agent: () => [...api.agents.values()][0] };
+  return { api, cli, saved, dir, agent: () => [...api.agents.values()][0] };
 }
 
 test("link prints a code for afile.sh, waits for the person, then gives them the agent's key", async () => {
@@ -322,6 +323,50 @@ test("a person who turns on recovery later gets the key on the agent's next comm
   const before = sent();
   await cli(["items"]);
   assert.equal(sent(), before);
+});
+
+test("linked on afile.sh, ask goes through the storage API; the person answers there", async () => {
+  const { api, cli } = await linkable();
+  const before = await cli(["ask", "email"]);
+  assert.equal(before.code, 0, before.stderr);
+  assert.match(before.stdout, /^https:\/\/afile\.sh\/details\/save\/email$/m);
+  assert.match(before.stdout, /Link your person to track asks: afile link/);
+  api.person.decision = "approved";
+  assert.equal((await cli(["link"])).code, 0);
+
+  const asked = await cli(["ask", "email"]);
+  assert.equal(asked.code, 0, asked.stderr);
+  const id = /\/review\/([\w-]+)/.exec(asked.stdout)?.[1];
+  assert.ok(id, asked.stdout);
+  assert.match(asked.stdout, /Waiting for your person\./);
+  assert.match((await cli(["asks"])).stdout, new RegExp(`email · Waiting for your person\\.\n  ${id}`));
+  api.person.answer = "confirmed";
+  assert.match((await cli(["check", id])).stdout, /Your person saved it in aFile\./);
+  api.person.answer = undefined;
+
+  const setup = JSON.parse((await cli(["ask", "setup", "--json"])).stdout);
+  assert.match((await cli(["cancel", setup.request_id])).stdout, /Canceled\./);
+  const card = await cli(["ask", "payment_method"]);
+  assert.equal(card.code, 2);
+  assert.match(card.stderr, /afile\.sh doesn't take payment methods yet/);
+  const order = await cli(["ask", "address", "--to", "shop", "--order", "1"]);
+  assert.match(order.stderr, /afile\.sh doesn't take deliveries to merchants yet/);
+  assert.equal(api.requests.filter((r) => r.path === "/v1/requests").length, 2);
+});
+
+test("the MCP server's ask tools go through afile.sh once linked there", async () => {
+  const { api, cli, dir } = await linkable();
+  const mcp = storageServer({ env: { AFILE_API_URL: API, AFILE_CONFIG_DIR: join(dir, "config") }, home: dir, fetch: api.fetch });
+  // The SDK keeps its tools in a registry; calling a handler is what a host's tools/call does.
+  const tool = (/** @type {string} */ name, /** @type {any} */ args) => /** @type {any} */ (mcp)._registeredTools[name].handler(args, {});
+  assert.match((await tool("request_save", { detail_type: "email" })).content[0].text, /Link this agent to your person first: afile link/);
+  api.person.decision = "approved";
+  assert.equal((await cli(["link"])).code, 0);
+  const made = JSON.parse((await tool("request_save", { detail_type: "email" })).content[0].text);
+  assert.equal(made.state, "awaiting_owner");
+  api.person.answer = "confirmed";
+  assert.deepEqual(JSON.parse((await tool("check_request", { request_id: made.request_id })).content[0].text).result, { detail_status: "saved" });
+  assert.match((await tool("request_save", { detail_type: "payment_method" })).content[0].text, /afile\.sh doesn't take payment methods yet/);
 });
 
 test("a declined code says so and links nothing", async () => {

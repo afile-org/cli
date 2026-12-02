@@ -390,7 +390,7 @@ function report(ctx, stderr, error, command) {
   }
   if (error instanceof NotLinked) {
     say(c.red(error.message));
-    say("Link your person's aFile server with: afile link");
+    say("Link your person with: afile link");
     return 1;
   }
   if (error instanceof ServerError) {

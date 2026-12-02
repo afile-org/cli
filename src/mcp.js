@@ -1,6 +1,6 @@
 // afile-mcp: a local MCP server with this agent's storage, using the same token and key as the
 // CLI. It runs on the agent's machine because only this machine holds the key. Asks to the
-// person's aFile server are offered too once the agent is linked.
+// agent's person are offered too once it is linked: at afile.sh, or to their own aFile server.
 
 import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -8,10 +8,11 @@ import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
-import { createClient, DEFAULT_API } from "./api.js";
+import { ApiError, createClient, DEFAULT_API } from "./api.js";
 import { configDir, credentialsFile, loadCredentials, setting } from "./config.js";
 import * as core from "./core.js";
 import { userAgent, VERSION } from "./main.js";
+import { UsageError } from "./errors.js";
 import * as storage from "./storage.js";
 import * as person from "./server.js";
 
@@ -140,10 +141,21 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
   /** @param {(server: any) => Promise<any>} action */
   async function use(action) {
     try {
+      // Linked by code on afile.sh: asks go through the storage API, with this agent's token.
+      const saved = await loadCredentials(credentialsFile(env, home), api);
+      if (!saved?.server) {
+        const { client } = await session();
+        const profiles = (await client.discovery())?.profiles ?? [];
+        if (profiles.includes("person-link") && profiles.includes("agent-http")) {
+          if (!(await client.me()).linked) return refuse("Link this agent to your person first: afile link");
+          return reply(await action(person.hostedServer(client)));
+        }
+      }
       const { origin, file } = await linked();
       const { server } = await person.session(origin, file, send);
       return reply(await action(server));
     } catch (error) {
+      if (error instanceof ApiError || error instanceof UsageError) return refuse(error.message);
       const code = error instanceof core.ServerError ? error.code : "connection_required";
       return refuse(code === "connection_required" ? "Link this agent to your person's aFile server first: afile link" : code);
     }

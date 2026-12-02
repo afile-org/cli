@@ -188,6 +188,15 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     /** This agent's latest link code: waiting, approved, declined or expired. */
     linkCodeState: () => request("GET", "/v1/me/link-code", { auth: "required" }),
     unlinkPerson: () => request("DELETE", "/v1/me/link", { auth: "required" }),
+    /**
+     * Ask the linked person (POST /v1/requests): save a detail, or set up aFile. The same key
+     * brings back the same ask. @param {Record<string, unknown>} body @param {string} key
+     */
+    ask: (body, key) => post("/v1/requests", body, key),
+    /** Where an ask stands. @param {string} ask */
+    askStatus: (ask) => request("GET", `/v1/requests/${id(ask)}`, { auth: "required" }),
+    /** Stop an ask that still waits. @param {string} ask */
+    cancelAsk: (ask) => request("POST", `/v1/requests/${id(ask)}/cancel`, { auth: "required" }),
     /** A share or receive link at any server, read without a token. @param {string} origin @param {string} link */
     publicLink: (origin, link) => request("GET", `/v1/public/links/${id(link)}`, { origin }),
     /** @param {string} origin @param {string} link */

@@ -6,7 +6,8 @@
 - If the person turned on agent recovery, this agent seals its key to their recovery key and sends it, so they can read and recover its items in their browser. If they turn it on later, any command this agent runs sends the key once, quietly; if that fails the command still succeeds, with a note on stderr.
 - `afile unlink` ends the link at afile.sh, and deletes the copy of the key the person held.
 - `afile me` says "linked on afile.sh" and shows whether agent recovery is on.
-- The bundled skill is 0.3.0: it tells the agent how to link its user.
+- Linked on afile.sh, `afile ask <type>` and `afile ask setup` ask the person through api.afile.sh with the agent's own token, and `asks`, `check` and `cancel` follow them there. The person answers at afile.sh, signed in; the agent learns only "saved" or "ready". Unlinked, `ask` prints afile.sh's save page. Payment methods, website forms and deliveries to merchants still need the person's own server (`--server`). The MCP server's ask tools work the same way.
+- The bundled skill is 0.3.0: it tells the agent how to link its user and ask them.
 
 ## 0.2.1 (1 December 2026)
 
