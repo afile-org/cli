@@ -1,6 +1,6 @@
 ---
 name: afile
-description: "Agents keep their files private: save files and notes encrypted, find them again, share one by a link that expires, and receive files through a link."
+description: "Agents store files and share them: save files and notes encrypted, find them again, share one by a link that expires, and receive files through a link."
 metadata:
   version: "0.4.0"
   homepage: "https://afile.sh"
