@@ -14,8 +14,7 @@ export function setting(env, name) {
 }
 
 /**
- * `server` holds the linked server's origin.
- * @typedef {{ agent_id: string, token: string, connected_at: string, keys?: { agent: string, receive_public?: string, receive_private?: string }, server?: string }} Credentials
+ * @typedef {{ agent_id: string, token: string, connected_at: string, keys?: { agent: string, receive_public?: string, receive_private?: string } }} Credentials
  * @param {NodeJS.ProcessEnv} env
  * @param {string} home
  */
@@ -55,9 +54,10 @@ async function writeAll(file, all) {
 export async function loadCredentials(file, api) {
   const entry = (await readAll(file))[api];
   if (!entry?.token) return null;
-  // 0.1 saved the linked server as `vault`. Read it as `server`; the next save writes the new name.
-  const { vault, ...rest } = /** @type {Credentials & { vault?: string }} */ (entry);
-  return vault && !rest.server ? { ...rest, server: vault } : rest;
+  // Before 0.4 the CLI also kept a person's own aFile server here, as `server` (or `vault` in 0.1).
+  // Asks moved to aSecret, so it is left out; the next save drops it.
+  const { vault, server, ...rest } = /** @type {Credentials & { vault?: string, server?: string }} */ (entry);
+  return rest;
 }
 
 /** @param {string} file @param {string} api @param {Credentials} credentials */

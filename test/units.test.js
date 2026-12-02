@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { detectAgent } from "../src/main.js";
 import * as storage from "../src/storage.js";
-import * as person from "../src/server.js";
 
 test("sizes read the way the docs write them", () => {
   assert.equal(storage.size(0), "0 B");
@@ -28,11 +27,9 @@ test("links are recognised from the URL, keeping what follows #", () => {
   assert.equal(storage.parseLink(`https://afile.sh/x/${id}`), null);
 });
 
-test("names: items take most text, secrets take environment-variable names", () => {
+test("names: items take most text, without slashes", () => {
   assert.equal(storage.checkName("Q3 report.pdf"), "Q3 report.pdf");
   assert.throws(() => storage.checkName("../etc"), /without slashes/);
-  assert.equal(storage.checkSecretName("OPENAI_API_KEY"), "OPENAI_API_KEY");
-  assert.throws(() => storage.checkSecretName("open ai"), /environment variable/);
   assert.equal(storage.localName("a/b.txt"), "a_b.txt");
 });
 
@@ -44,45 +41,24 @@ test("text is told from bytes", () => {
   assert.equal(storage.mediaType("README", new TextEncoder().encode("hi")), "text/plain");
 });
 
-test("server origins and ask states read plainly", () => {
-  assert.equal(person.serverOrigin("https://server.example"), "https://server.example");
-  assert.throws(() => person.serverOrigin("http://server.example"), /https:\/\//);
-  assert.throws(() => person.serverOrigin("https://server.example/path"), /no path/);
-  assert.equal(person.describe({ state: "awaiting_owner" }, undefined), "Waiting for your person.");
-  assert.equal(
-    person.describe({ state: "confirmed", result: { order_id: "1846", delivery_address_status: "accepted" } }, { id: "x", what: "address", operation: "", recipient: "northline", created_at: "" }),
-    "northline accepted the address for order 1846.",
-  );
-  assert.equal(person.describe({ state: "confirmed", result: { detail_status: "saved" } }, undefined), "Your person saved it in aFile.");
-  assert.ok(person.finished("declined") && !person.finished("awaiting_owner"));
-  assert.match(person.linkFile("/c", "https://127.0.0.1:8443"), /\/c\/servers\/127\.0\.0\.1_8443\.json$/);
-});
-
-test("waiting stops when the ask is decided", async () => {
-  const states = ["awaiting_owner", "awaiting_owner", "confirmed"];
-  let checks = 0;
-  const final = await person.waitFor(async () => ({ state: states[checks++] }), { every: 0, sleep: async () => {} });
-  assert.equal(final.state, "confirmed");
-  assert.equal(checks, 3);
-});
-
 test("the agent running the CLI is named from its environment", () => {
   assert.equal(detectAgent({ CLAUDECODE: "1" }), "claude-code");
 });
 
-test("credentials and links saved by 0.1 under vault keep working", async () => {
-  const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+test("credentials saved before 0.4 keep working, without the server they named", async () => {
+  const { mkdtemp, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { loadCredentials } = await import("../src/config.js");
   const dir = await mkdtemp(join(tmpdir(), "afile-"));
   const file = join(dir, "credentials.json");
-  await writeFile(file, JSON.stringify({ "https://api.afile.sh/v1": { agent_id: "a", token: "t", connected_at: "x", vault: "https://server.example" } }));
-  const saved = await loadCredentials(file, "https://api.afile.sh/v1");
-  assert.equal(saved?.server, "https://server.example");
-  assert.equal(/** @type {any} */ (saved).vault, undefined);
-  assert.match(person.linkFile(dir, "https://server.example"), /\/servers\/server\.example\.json$/);
-  await mkdir(join(dir, "vault"));
-  await writeFile(join(dir, "vault", "server.example.json"), "{}");
-  assert.match(person.linkFile(dir, "https://server.example"), /\/vault\/server\.example\.json$/);
+  await writeFile(
+    file,
+    JSON.stringify({
+      "https://api.afile.sh": { agent_id: "a", token: "t", connected_at: "x", server: "https://server.example" },
+      "https://old.example": { agent_id: "b", token: "u", connected_at: "y", vault: "https://server.example" },
+    }),
+  );
+  assert.deepEqual(await loadCredentials(file, "https://api.afile.sh"), { agent_id: "a", token: "t", connected_at: "x" });
+  assert.deepEqual(await loadCredentials(file, "https://old.example"), { agent_id: "b", token: "u", connected_at: "y" });
 });

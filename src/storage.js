@@ -8,11 +8,11 @@ import { UsageError } from "./errors.js";
 import { uuidIn } from "./refs.js";
 
 export const MAX_ITEM = 25 * 1024 * 1024;
-const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 /**
  * @typedef {{ agentKey: string, receivePrivate?: string, receivePublic?: string }} Keys
- * @typedef {{ name: string, kind: "file" | "secret" | "note", type: string, size: number, sha256: string, tags: string[], note: string }} Meta
+ * Items are files and notes. Secrets live in aSecret; an older item saved with kind "secret" reads as a file.
+ * @typedef {{ name: string, kind: "file" | "note", type: string, size: number, sha256: string, tags: string[], note: string }} Meta
  * @typedef {{ item: any, meta: Meta | null, itemKey: Uint8Array | null }} Opened
  */
 
@@ -49,10 +49,15 @@ export async function keyFingerprint(key) {
 export async function opened(item, keys) {
   try {
     const itemKey = await core.itemKeyOf(item, keys);
-    return { item, meta: await core.openMeta(itemKey, item.meta), itemKey };
+    return { item, meta: kindOf(await core.openMeta(itemKey, item.meta)), itemKey };
   } catch {
     return { item, meta: null, itemKey: null };
   }
+}
+
+/** Metadata with a kind this CLI knows: a note stays a note, anything else is a file. @param {any} meta @returns {Meta} */
+function kindOf(meta) {
+  return meta && typeof meta === "object" && meta.kind !== "note" && meta.kind !== "file" ? { ...meta, kind: "file" } : meta;
 }
 
 /** The name to show for an item, even one that does not decrypt. @param {Opened} entry */
@@ -74,16 +79,13 @@ export async function everything(client, keys) {
 /**
  * The item a person named: an id, or an exact name.
  * @param {import("./api.js").Client} client @param {Keys} keys @param {string | undefined} ref
- * @param {{ kinds?: string[], what?: string }} [options]
  */
-export async function resolve(client, keys, ref, { kinds, what = "item" } = {}) {
-  if (!ref) throw new UsageError(`Say which ${what}: its name or id.`);
+export async function resolve(client, keys, ref) {
+  if (!ref) throw new UsageError("Say which item: its name or id.");
   const id = uuidIn(ref);
   if (id && id === ref.toLowerCase()) return opened(await client.item(id), keys);
-  const matches = (await everything(client, keys)).filter(
-    (entry) => entry.meta?.name === ref && (!kinds || kinds.includes(entry.meta.kind)),
-  );
-  if (!matches.length) throw new UsageError(`No ${what} named "${ref}". See them with: afile ${what === "secret" ? "secrets" : "items"}`);
+  const matches = (await everything(client, keys)).filter((entry) => entry.meta?.name === ref);
+  if (!matches.length) throw new UsageError(`No item named "${ref}". See them with: afile items`);
   if (matches.length > 1)
     throw new UsageError(`${matches.length} items are named "${ref}". Say which by id: ${matches.map((m) => m.item.id).join(", ")}`);
   return matches[0];
@@ -142,13 +144,6 @@ export function mediaType(name, bytes) {
 export function checkName(name) {
   if (!name || name.length > 255 || name === "." || name === ".." || /[/\\\x00-\x1f\x7f]/.test(name))
     throw new UsageError(`"${name}" can't be an item name. Use up to 255 characters, without slashes.`);
-  return name;
-}
-
-/** @param {string} name */
-export function checkSecretName(name) {
-  if (!SECRET_NAME.test(name ?? ""))
-    throw new UsageError(`Name the secret the way an environment variable is named, such as OPENAI_API_KEY.`);
   return name;
 }
 

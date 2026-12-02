@@ -48,13 +48,6 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     receive_key: a.receive_key ?? null,
     linked: a.owner ? { server: "https://afile.sh", connection_id: null, person_key: person.recoveryKey, escrow: !!a.escrow, linked_at: a.linked_at } : null,
   });
-  const asks = new Map();
-  const askView = (a) =>
-    a.state === "awaiting_owner"
-      ? { request_id: a.id, state: a.state, expires_at: a.expires_at, review_url: `${API}/review/${a.id}` }
-      : a.state === "confirmed"
-        ? { request_id: a.id, state: a.state, result: a.operation === "details.save" ? { detail_status: "saved" } : { owner_status: "ready" }, receipt_id: "receipt" }
-        : { request_id: a.id, state: a.state };
   const codeView = (c) => ({ code: c.code, url: `https://afile.sh/link/${c.code}`, state: c.state, expires_at: c.expires_at });
   const decoded = (b64) => Buffer.from(b64 ?? "", "base64url");
   const requests = [];
@@ -76,8 +69,8 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
     escrowWanted = false;
     if (path === "/.well-known/afile")
       return json(200, {
-        versions: ["0.2"], profiles: ["agent-http", "private-save-link", "agent-storage", "share-link", "receive-link", ...(personLink ? ["person-link"] : [])],
-        operations: ["details.save"], api_base: `${API}/v1`, save_detail_types: ["postal_address", "email", "phone", "document"],
+        versions: ["0.2"], profiles: ["agent-storage", "share-link", "receive-link", ...(personLink ? ["person-link"] : [])],
+        operations: ["storage.save_item"], api_base: `${API}/v1`,
         ...(personLink ? { link_url: "https://afile.sh/link" } : {}),
       });
     if (path === "/v1/agents" && method === "POST") {
@@ -139,22 +132,6 @@ export function fakeApi({ quota = 1024 * 1024 * 1024, maxItem = 25 * 1024 * 1024
       if (!person.recoveryKey) return problem(409, "recovery_off");
       agent.escrow = body.escrow;
       return json(200, meView(agent));
-    }
-    // Asks to the linked person (agent-http on api.afile.sh), answered by the test through person.answer.
-    if (personLink && path === "/v1/requests" && method === "POST") {
-      if (!agent.owner) return problem(409, "not_linked");
-      if (!["details.save", "details.request_setup"].includes(body.operation)) return problem(400, "unsupported_operation");
-      const ask = { id: randomUUID(), agent: agent.id, operation: body.operation, state: "awaiting_owner", expires_at: iso(Date.now() + 15 * 60e3) };
-      asks.set(ask.id, ask);
-      return remember(201, askView(ask));
-    }
-    match = /^\/v1\/requests\/([\w-]+)(\/cancel)?$/.exec(path);
-    if (personLink && match) {
-      const ask = asks.get(match[1]);
-      if (!ask || ask.agent !== agent.id) return problem(404, "not_found");
-      if (ask.state === "awaiting_owner" && person.answer) ask.state = person.answer;
-      if (match[2] && ask.state === "awaiting_owner") ask.state = "canceled";
-      return json(200, askView(ask));
     }
     if (personLink && path === "/v1/me/link" && method === "DELETE") {
       Object.assign(agent, { owner: null, linked_at: null, escrow: null });
@@ -253,9 +230,9 @@ export async function home() {
 /**
  * Run the CLI as a test would type it.
  * @param {string[]} argv
- * @param {{ fetch: typeof fetch, home: string, cwd?: string, stdin?: string | Uint8Array, tty?: boolean, env?: Record<string, string>, spawn?: any }} io
+ * @param {{ fetch: typeof fetch, home: string, cwd?: string, stdin?: string | Uint8Array, tty?: boolean, env?: Record<string, string> }} io
  */
-export async function run(argv, { fetch, home, cwd, stdin, tty = false, env = {}, spawn }) {
+export async function run(argv, { fetch, home, cwd, stdin, tty = false, env = {} }) {
   const out = new PassThrough();
   const err = new PassThrough();
   /** @type {Buffer[]} */
@@ -274,7 +251,6 @@ export async function run(argv, { fetch, home, cwd, stdin, tty = false, env = {}
     stdin: input,
     stdout: /** @type {any} */ (out),
     stderr: /** @type {any} */ (err),
-    spawn,
   });
   const bytes = Buffer.concat(outChunks);
   return { code, stdout: bytes.toString("utf8"), bytes, stderr: Buffer.concat(errChunks).toString("utf8") };

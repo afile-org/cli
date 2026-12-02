@@ -1,17 +1,13 @@
 // Reading the command line, building what every command needs, and saying
 // what went wrong when something does.
 
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { constants, homedir } from "node:os";
-import { join } from "node:path";
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { ApiError, createClient, DEFAULT_API, DEFAULT_WEB, NotConnected } from "./api.js";
 import { commands, UsageError } from "./commands.js";
-import { configDir, credentialsFile, forgetCredentials, loadCredentials, saveCredentials, setting } from "./config.js";
-import { ServerError } from "./core.js";
-import { NotLinked } from "./errors.js";
+import { credentialsFile, forgetCredentials, loadCredentials, saveCredentials, setting } from "./config.js";
 import { clean, palette } from "./output.js";
 import { keyFingerprint, newKeys, shareKeys } from "./storage.js";
 
@@ -33,14 +29,22 @@ const GLOBAL = {
   help: { type: /** @type {const} */ ("boolean"), short: "h", help: "Show help" },
 };
 
+/** What moved to aSecret on 2 Dec 2026: the command names still answer, with where to go. */
+const SECRETS = "Secrets moved to aSecret: npm i -g @asecret/cli";
+const ASKS = "Asking your person for a detail moved to aSecret: npm i -g @asecret/cli";
+const MOVED = /** @type {Record<string, string>} */ ({
+  secret: SECRETS,
+  secrets: SECRETS,
+  run: SECRETS,
+  ask: ASKS,
+  asks: ASKS,
+  check: ASKS,
+  cancel: ASKS,
+  recipients: ASKS,
+});
+
 /** Stopped at a prompt. */
 class Cancelled extends Error {}
-
-/** How each agent appears to a person when it links, unless --name says otherwise. */
-const AGENT_NAMES = /** @type {Record<string, string>} */ ({
-  "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", "gemini-cli": "Gemini CLI", antigravity: "Antigravity",
-  augment: "Augment", opencode: "OpenCode", replit: "Replit Agent", "github-copilot": "GitHub Copilot",
-});
 
 /**
  * The agent running this CLI, if one is, from the variables agents set.
@@ -79,7 +83,6 @@ export function userAgent(env) {
  *   stdin?: NodeJS.ReadableStream & { isTTY?: boolean, setRawMode?: (on: boolean) => void },
  *   stdout?: NodeJS.WritableStream & { isTTY?: boolean, columns?: number },
  *   stderr?: NodeJS.WritableStream & { isTTY?: boolean },
- *   spawn?: (command: string, args: string[], env: Record<string, string>) => Promise<number>,
  * }} IO
  */
 
@@ -111,6 +114,11 @@ export async function main(argv, io = {}) {
     write(stdout, topic ? commandHelp(topic, c) : mainHelp(c));
     return 0;
   }
+  if (MOVED[name]) {
+    write(stderr, c.red(MOVED[name]));
+    write(stderr, c.dim("aFile keeps files and notes. See every command with: afile --help"));
+    return 2;
+  }
   const commandName = commands[name] ? name : ALIASES[name];
   if (!commandName) {
     const near = nearest(name, [...Object.keys(commands), ...Object.keys(ALIASES)]);
@@ -138,7 +146,6 @@ export async function main(argv, io = {}) {
 
   const home = io.home ?? homedir();
   const api = (opts.api || setting(env, "API_URL") || DEFAULT_API).replace(/\/+$/, "");
-  const dir = configDir(env, home);
   const file = credentialsFile(env, home);
   const send = io.fetch ?? globalThis.fetch;
   const agentName = userAgent(env);
@@ -152,7 +159,7 @@ export async function main(argv, io = {}) {
   const credentials = async () => {
     const saved = await loadCredentials(file, api);
     const fromEnv = setting(env, "TOKEN");
-    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, server: saved?.server, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: "AFILE_TOKEN" };
+    if (fromEnv) return { ...(saved?.token === fromEnv ? saved : {}), keys: saved?.keys, token: fromEnv, agent_id: saved?.token === fromEnv ? saved.agent_id : null, source: "AFILE_TOKEN" };
     return saved ? { ...saved, source: tilde(file) } : null;
   };
 
@@ -171,9 +178,6 @@ export async function main(argv, io = {}) {
     home,
     fetch: send,
     api,
-    configDir: dir,
-    asksFile: join(dir, "asks.json"),
-    web: setting(env, "WEB_URL").replace(/\/+$/, "") || (api === DEFAULT_API ? DEFAULT_WEB : null),
     skillWeb: setting(env, "WEB_URL").replace(/\/+$/, "") || DEFAULT_WEB,
     json: !!opts.json,
     interactive,
@@ -183,7 +187,6 @@ export async function main(argv, io = {}) {
     c,
     width: Math.min(Math.max(stdout.columns || 80, 40), 100),
     userAgent: agentName,
-    agentName: AGENT_NAMES[detectAgent(env) ?? ""] ?? "My agent",
     get tokenSource() {
       return tokenSource;
     },
@@ -194,35 +197,12 @@ export async function main(argv, io = {}) {
     warn: (line) => write(stderr, c.yellow(line)),
     printJson: (value) => write(stdout, JSON.stringify(value, null, 2)),
     writeBytes: (bytes) => stdout.write(bytes),
-    async readStdin() {
-      return new TextDecoder().decode(await ctx.readStdinBytes());
-    },
     async readStdinBytes() {
       /** @type {Buffer[]} */
       const chunks = [];
       for await (const chunk of stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
       const all = Buffer.concat(chunks);
       return new Uint8Array(all.buffer, all.byteOffset, all.byteLength);
-    },
-    async askHidden(question) {
-      if (!stdin.isTTY) return ctx.readStdin();
-      stderr.write(question);
-      stdin.setRawMode?.(true);
-      let value = "";
-      try {
-        for await (const chunk of stdin) {
-          for (const char of String(chunk)) {
-            if (char === "\r" || char === "\n") return value;
-            if (char === "\u0003") throw new Cancelled("Nothing changed.");
-            if (char === "\u007f") value = value.slice(0, -1);
-            else value += char;
-          }
-        }
-        return value;
-      } finally {
-        stdin.setRawMode?.(false);
-        stderr.write("\n");
-      }
     },
     async confirm(question, preferYes) {
       if (opts.yes) return;
@@ -236,14 +216,6 @@ export async function main(argv, io = {}) {
       const yes = answer ? answer === "y" || answer === "yes" : preferYes;
       if (!yes) throw new Cancelled("Nothing changed.");
     },
-    spawn:
-      io.spawn ??
-      ((commandLine, args, extra) =>
-        new Promise((resolve, reject) => {
-          const child = spawn(commandLine, args, { stdio: "inherit", env: { ...process.env, ...extra } });
-          child.on("error", (error) => reject(new Error(`Could not run ${commandLine}: ${error.message}`)));
-          child.on("exit", (code, signal) => resolve(code ?? (signal ? 128 + (constants.signals[signal] ?? 1) : 1)));
-        })),
     credentials,
     async connect({ primary = false } = {}) {
       const keys = await newKeys();
@@ -267,17 +239,12 @@ export async function main(argv, io = {}) {
       const me = await createClient({ base: api, token: saved.token, userAgent: agentName, fetch: send }).me();
       if (me.agent_id !== saved.agent_id) throw new Error("The token in that file belongs to another agent. Nothing changed.");
       if (saved.keys.receive_public && me.receive_key && me.receive_key !== saved.keys.receive_public) ctx.warn("aFile has a different receive key for this agent. New receive links use the one aFile has.");
-      await remember({ agent_id: saved.agent_id, token: saved.token, keys: saved.keys, server: saved.server, connected_at: new Date().toISOString() });
+      await remember({ agent_id: saved.agent_id, token: saved.token, keys: saved.keys, connected_at: new Date().toISOString() });
       if (!ctx.json) {
         ctx.out(c.green(`Restored agent ${clean(saved.agent_id)} on this machine.`));
         ctx.out(c.dim(`Key ${await keyFingerprint(saved.keys.agent)}, saved in ${tilde(file)}.`));
       }
       return saved;
-    },
-    async saveServer(origin) {
-      const saved = await loadCredentials(file, api);
-      if (!saved) return;
-      await saveCredentials(file, api, { ...saved, server: origin });
     },
     async forget() {
       return forgetCredentials(file, api);
@@ -336,20 +303,18 @@ export async function main(argv, io = {}) {
 /**
  * @typedef {{
  *   env: NodeJS.ProcessEnv, cwd: string, home: string, fetch: typeof fetch,
- *   api: string, configDir: string, asksFile: string, web: string | null, skillWeb: string,
+ *   api: string, skillWeb: string,
  *   json: boolean, interactive: boolean, stdinIsTTY: boolean, stdoutIsTTY: boolean, pollMs: number,
- *   c: import("./output.js").Palette, width: number, userAgent: string, agentName: string,
+ *   c: import("./output.js").Palette, width: number, userAgent: string,
  *   readonly tokenSource: string | null,
  *   tilde: (path: string) => string,
  *   out: (line?: string) => void, say: (line: string) => void, hint: (line: string) => void, warn: (line: string) => void,
  *   printJson: (value: unknown) => void, writeBytes: (bytes: Uint8Array) => void,
- *   readStdin: () => Promise<string>, readStdinBytes: () => Promise<Uint8Array>, askHidden: (question: string) => Promise<string>,
+ *   readStdinBytes: () => Promise<Uint8Array>,
  *   confirm: (question: string, preferYes: boolean) => Promise<void>,
- *   spawn: (command: string, args: string[], env: Record<string, string>) => Promise<number>,
  *   credentials: () => Promise<any>,
  *   connect: (options?: { primary?: boolean }) => Promise<any>,
  *   restore: (path: string) => Promise<any>,
- *   saveServer: (origin: string | undefined) => Promise<void>,
  *   forget: () => Promise<boolean>,
  *   rotateToken: () => Promise<{ agent_id: string, source: string }>,
  *   client: (options?: { connect?: boolean, required?: boolean }) => Promise<import("./api.js").Client>,
@@ -388,17 +353,6 @@ function report(ctx, stderr, error, command) {
     say("Run afile connect, or save something with afile save, which connects on the way.");
     return 1;
   }
-  if (error instanceof NotLinked) {
-    say(c.red(error.message));
-    say("Link your person with: afile link");
-    return 1;
-  }
-  if (error instanceof ServerError) {
-    if (ctx.json) ctx.printJson({ error: { status: error.status, code: error.code } });
-    say(`${c.red(serverMessage(error))} ${c.dim(`(${error.status} ${error.code})`)}`);
-    if (error.status === 401) say("Link again with: afile link");
-    return 1;
-  }
   if (error instanceof ApiError) {
     if (ctx.json) ctx.printJson({ error: { status: error.status, ...(error.problem ?? {}) } });
     const label = [error.status, error.code].filter(Boolean).join(" ");
@@ -424,22 +378,6 @@ function report(ctx, stderr, error, command) {
   say(c.red(failure?.message ?? String(error)));
   if (setting(ctx.env, "DEBUG") && failure?.stack) say(c.dim(failure.stack));
   return 1;
-}
-
-/** What a refusal from the person's aFile server means. @param {ServerError} error */
-function serverMessage(error) {
-  return (
-    /** @type {Record<string, string>} */ ({
-      invalid_token: "Your person's aFile server no longer accepts this agent's link.",
-      access_paused: "Your person has paused this agent's asks.",
-      insufficient_scope: "This link can't make that ask.",
-      not_found: "Your person's aFile server has no ask with that id for this agent.",
-      unsupported_recipient: "Your person's aFile server does not deliver to that recipient. See them with: afile recipients",
-      unsupported_operation: "Your person's aFile server does not offer that.",
-      idempotency_conflict: "That --key was already used for a different ask.",
-      rate_limited: "Too many asks for now. Try again in a minute.",
-    })[error.code] ?? "Your person's aFile server refused that."
-  );
 }
 
 /** @param {string} word @param {string[]} candidates */
@@ -481,8 +419,8 @@ function mainHelp(c) {
   }
   const width = Math.max(...Object.values(commands).map((command) => command.usage.length)) + 3;
   const lines = [
-    `${c.bold("aFile")} gives your AI agent private storage for files, secrets and notes.`,
-    "Keep them encrypted, share one by link, or ask your person for a detail they keep.",
+    `${c.bold("aFile")} keeps your AI agent's files and notes private, encrypted on this machine.`,
+    "Share one by a link that expires, or take files through a link. Secrets live in aSecret.",
     "",
     `${c.bold("Usage")}  afile <command> [options]`,
   ];
@@ -500,9 +438,6 @@ function mainHelp(c) {
     "  afile save report.pdf --tag q3",
     "  afile share report.pdf --expires 1d",
     "  afile receive --expires 1h",
-    '  printf %s "$OPENAI_API_KEY" | afile secret OPENAI_API_KEY',
-    "  afile run --secret OPENAI_API_KEY -- python agent.py",
-    "  afile ask postal_address --server https://afile.example.com   (your own aFile server only)",
     "  afile add",
     "",
     c.dim("https://afile.sh · https://github.com/afile-org/cli"),

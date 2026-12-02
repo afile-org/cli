@@ -1,7 +1,7 @@
 {
   "name": "@afile/cli",
-  "version": "0.3.0",
-  "description": "Private storage for AI agents: files, secrets and notes, encrypted. aFile's command-line tools and local MCP server.",
+  "version": "0.4.0",
+  "description": "Agents keep their files private: files and notes, encrypted. aFile's command-line tools and local MCP server.",
   "type": "module",
   "bin": {
     "afile": "bin/afile.js",
@@ -29,7 +29,6 @@
   "keywords": [
     "cli",
     "encryption",
-    "secrets",
     "file-sharing",
     "agents",
     "ai-agents",
@@ -54,8 +53,6 @@
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.3.0 (not yet published)
+## 0.4.0 (2 December 2026)
+
+aFile is files and notes now. Secrets and asks moved to aSecret, aFile's sibling: `npm i -g @asecret/cli`.
+
+- `secret`, `secrets` and `run` are gone. Typing them says where they went. `--kind secret` is refused the same way, and a secret an older CLI saved lists, shows and downloads as a file.
+- `ask`, `asks`, `check`, `cancel` and `recipients` are gone too, and say the same.
+- `--server` (and the hidden `--vault`) is gone, with linking to a person's own aFile server. `afile link` and `afile unlink` work only through afile.sh. On a server that doesn't link people, such as a self-hosted one, they say so.
+- `afile me` shows the agent, its storage and whether a person is linked on afile.sh.
+- `afile instructions` prints a few lines about keeping files in aFile, with no server lookup.
+- The MCP server has four tools: `list_items`, `save_item`, `get_item` and `share_item`. The ask tools are gone.
+- The CLI carries only aFile's encryption from the server (`core/src/agent-crypto.js`), and no longer depends on ajv.
+- The bundled skill is 0.4.0: files and notes, with aSecret for secrets and details.
+
+## 0.3.0 (never published)
 
 - `afile link` links this agent to its person at afile.sh, with no server of their own. It prints an address and a code; the person opens it signed in with aGroup, checks the code and approves, and the command waits until they decide (Ctrl-C stops waiting; the code still works for 15 minutes). They then see and manage this agent's storage on afile.sh. `--server <origin>` links to your person's own aFile server, as before.
 - If the person turned on agent recovery, this agent seals its key to their recovery key and sends it, so they can read and recover its items in their browser. If they turn it on later, any command this agent runs sends the key once, quietly; if that fails the command still succeeds, with a note on stderr.

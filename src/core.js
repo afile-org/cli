@@ -1,19 +1,5 @@
-// The parts of aFile this CLI shares with the SDK, the MCP adapter and the server's pages.
-// They live in cli/core, copied from aFile's own server, so cli/ stands on its own.
+// The part of aFile this CLI shares with aFile's server, its share and receive pages and the
+// protocol: the encryption. It lives in cli/core, copied from aFile's own server, so cli/ stands
+// on its own.
 
 export * from "../core/src/agent-crypto.js";
-export {
-  ServerError,
-  assistantInstructions,
-  connectServer,
-  discover,
-  getPublicDirectory,
-  privateOwnerSetupLink,
-  privateSaveLink,
-  privateWebsiteFormLink,
-} from "../core/src/agent.js";
-export { validateAgentName } from "../core/src/authorization.js";
-export { login, loopbackCallback } from "../core/src/host-login.js";
-export { clearDisconnectedCredential, readCredential, saveCredential, usableCredential } from "../core/src/credentials.js";
-export { registerServerTools } from "../core/src/mcp-tools.js";
-export { detailTypes } from "../core/src/wire.js";

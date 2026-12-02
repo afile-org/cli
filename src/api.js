@@ -17,7 +17,6 @@ const MEANING = /** @type {Record<string, string>} */ ({
   quota_exceeded: "This agent's storage is full.",
   receive_key_missing: "This agent has no receive key at aFile.",
   link_closed: "This link is closed, expired or used up.",
-  invalid_grant: "That server link is not live at this server.",
   not_linked: "This agent is not linked to a person yet.",
   recovery_off: "This agent's person hasn't turned on agent recovery.",
   rate_limited: "Too many requests for now.",
@@ -179,8 +178,6 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     links: (cursor, state) => request("GET", "/v1/links", { query: { cursor, state }, auth: "required" }),
     /** @param {string} link */
     closeLink: (link) => request("DELETE", `/v1/links/${id(link)}`, { auth: "required" }),
-    /** @param {string} accessToken */
-    linkPerson: (accessToken) => request("POST", "/v1/me/link", { body: { access_token: accessToken }, auth: "required" }),
     /** @param {string} escrow */
     setEscrow: (escrow) => request("PUT", "/v1/me/escrow", { body: { escrow }, auth: "required" }),
     /** A code for this agent's person to approve at afile.sh, replacing one still waiting. */
@@ -188,15 +185,6 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     /** This agent's latest link code: waiting, approved, declined or expired. */
     linkCodeState: () => request("GET", "/v1/me/link-code", { auth: "required" }),
     unlinkPerson: () => request("DELETE", "/v1/me/link", { auth: "required" }),
-    /**
-     * Ask the linked person (POST /v1/requests): save a detail, or set up aFile. The same key
-     * brings back the same ask. @param {Record<string, unknown>} body @param {string} key
-     */
-    ask: (body, key) => post("/v1/requests", body, key),
-    /** Where an ask stands. @param {string} ask */
-    askStatus: (ask) => request("GET", `/v1/requests/${id(ask)}`, { auth: "required" }),
-    /** Stop an ask that still waits. @param {string} ask */
-    cancelAsk: (ask) => request("POST", `/v1/requests/${id(ask)}/cancel`, { auth: "required" }),
     /** A share or receive link at any server, read without a token. @param {string} origin @param {string} link */
     publicLink: (origin, link) => request("GET", `/v1/public/links/${id(link)}`, { origin }),
     /** @param {string} origin @param {string} link */

@@ -1,4 +1,4 @@
-// How items, links and asks read in a terminal.
+// How items and links read in a terminal.
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
