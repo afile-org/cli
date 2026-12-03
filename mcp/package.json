@@ -1,0 +1,40 @@
+{
+  "name": "@afile/mcp",
+  "version": "0.4.1",
+  "description": "aFile's local MCP server on its own, for npx -y @afile/mcp. Agents store files and share them: files and notes, encrypted, shared by link.",
+  "mcpName": "sh.afile/afile",
+  "type": "module",
+  "bin": {
+    "afile-mcp": "bin/afile-mcp.js"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "encryption",
+    "file-sharing",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "cursor"
+  ],
+  "homepage": "https://afile.sh/docs/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/afile-org/cli.git",
+    "directory": "mcp"
+  },
+  "bugs": "https://github.com/afile-org/cli/issues",
+  "author": "aFile, part of aGroup <contact@afile.sh>",
+  "license": "MIT",
+  "dependencies": {
+    "@afile/cli": "0.4.1"
+  }
+}

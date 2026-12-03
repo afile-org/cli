@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "sh.afile/afile",
+  "title": "aFile",
+  "description": "Agents store files and share them: files and notes, encrypted, shared by link.",
+  "version": "0.4.1",
+  "websiteUrl": "https://afile.sh",
+  "repository": {
+    "url": "https://github.com/afile-org/cli",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "icons": [
+    { "src": "https://afile.sh/brand/mark.svg", "mimeType": "image/svg+xml", "sizes": ["any"], "theme": "light" },
+    { "src": "https://afile.sh/brand/mark-512.png", "mimeType": "image/png", "sizes": ["512x512"], "theme": "light" },
+    { "src": "https://afile.sh/brand/mark-dark.svg", "mimeType": "image/svg+xml", "sizes": ["any"], "theme": "dark" },
+    { "src": "https://afile.sh/brand/mark-dark-512.png", "mimeType": "image/png", "sizes": ["512x512"], "theme": "dark" }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@afile/mcp",
+      "version": "0.4.1",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
