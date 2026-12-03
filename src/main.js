@@ -273,7 +273,7 @@ export async function main(argv, io = {}) {
       }
       if (!token && connect) await ctx.connect();
       if (!token && required) throw new NotConnected();
-      client = createClient({ base: api, token, userAgent: agentName, fetch: send });
+      client = createClient({ base: api, token, userAgent: agentName, fetch: send, indexRoot: file + ".names" });
       return client;
     },
   };

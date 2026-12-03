@@ -3,6 +3,7 @@
 
 import { open } from "node:fs/promises";
 import { basename, extname } from "node:path";
+import { idsNamed } from "./name-index.js";
 import * as core from "./core.js";
 import { UsageError } from "./errors.js";
 import { uuidIn } from "./refs.js";
@@ -76,6 +77,11 @@ export async function everything(client, keys) {
   return all;
 }
 
+/** @param {import("./api.js").Client} client @param {Keys} keys @param {string} name */
+export function matchingIds(client, keys, name) {
+  return idsNamed(client, keys.agentKey, name, () => everything(client, keys));
+}
+
 /**
  * The item a person named: an id, or an exact name.
  * @param {import("./api.js").Client} client @param {Keys} keys @param {string | undefined} ref
@@ -84,11 +90,13 @@ export async function resolve(client, keys, ref) {
   if (!ref) throw new UsageError("Say which item: its name or id.");
   const id = uuidIn(ref);
   if (id && id === ref.toLowerCase()) return opened(await client.item(id), keys);
-  const matches = (await everything(client, keys)).filter((entry) => entry.meta?.name === ref);
+  const matches = await matchingIds(client, keys, ref);
   if (!matches.length) throw new UsageError(`No item named "${ref}". See them with: afile items`);
   if (matches.length > 1)
-    throw new UsageError(`${matches.length} items are named "${ref}". Say which by id: ${matches.map((m) => m.item.id).join(", ")}`);
-  return matches[0];
+    throw new UsageError(`${matches.length} items are named "${ref}". Say which by id: ${matches.join(", ")}`);
+  const entry = await opened(await client.item(matches[0]), keys);
+  if (entry.meta?.name !== ref) throw new UsageError(`No item named "${ref}". See them with: afile items`);
+  return entry;
 }
 
 /** Read a local file, refusing anything an item can't hold or a file that changes while read. @param {string} path */

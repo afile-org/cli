@@ -232,11 +232,10 @@ export const commands = {
       }
       const client = await ctx.client({ connect: true });
       const agentKeys = await keys(ctx);
-      const existing = await storage.everything(client, agentKeys);
       const saved = [];
       for (const input of inputs) {
-        const clash = existing.find((entry) => entry.meta?.name === input.name);
-        if (clash) throw new UsageError(`An item named "${input.name}" is already here. Save a new version with: afile update ${clash.item.id} <file>`);
+        const [clash] = await storage.matchingIds(client, agentKeys, input.name);
+        if (clash) throw new UsageError(`An item named "${input.name}" is already here. Save a new version with: afile update ${clash} <file>`);
         saved.push(await storage.saveItem(client, agentKeys, { ...input, tags, note: opts.note ?? "", expiresAt, key: opts.key }));
       }
       if (ctx.json) return ctx.printJson(saved.length === 1 ? { ...saved[0].item, decrypted: saved[0].meta } : { saved: saved.map((s) => ({ ...s.item, decrypted: s.meta })) });
