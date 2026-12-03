@@ -2,7 +2,7 @@
 name: afile
 description: "Agents store files and share them: save files and notes encrypted, find them again, share one by a link that expires, and receive files through a link."
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   homepage: "https://afile.sh"
   api_version: "v1"
 ---
@@ -55,6 +55,6 @@ When your user wants to see what you keep, or be able to recover it, run `afile 
 
 ## Setup
 
-`afile add` installs this skill for the agents on this machine. `afile mcp` runs a local MCP server over stdio with `list_items`, `save_item`, `get_item` and `share_item` (`claude mcp add afile -- afile mcp`), and `afile mcp --print --host claude` prints a settings entry instead. Set `AFILE_CONFIG_DIR` for a separate agent on the same machine, `AFILE_API_URL` for another aFile server, such as one your user runs, or `AFILE_TOKEN` to use an existing token.
+`afile add` installs this skill for the agents on this machine. `afile mcp` runs a local MCP server over stdio with `list_items`, `save_item`, `get_item` and `share_item` (`claude mcp add --scope user afile -- afile mcp`), and `afile mcp --print --host claude` prints a settings entry instead. Set `AFILE_CONFIG_DIR` for a separate agent on the same machine, `AFILE_API_URL` for another aFile server, such as one your user runs, or `AFILE_TOKEN` to use an existing token.
 
 [CLI](https://github.com/afile-org/cli) · [Protocol](https://github.com/afile-org/protocol) · [aSecret](https://asecret.sh)

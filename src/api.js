@@ -60,12 +60,12 @@ export class NotConnected extends Error {
 export const base64url = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64url");
 
 /**
- * @typedef {{ base: string, token?: string | null, userAgent: string, fetch?: typeof fetch }} ClientOptions
+ * @typedef {{ base: string, token?: string | null, userAgent: string, indexRoot?: string, fetch?: typeof fetch }} ClientOptions
  * @typedef {{ body?: unknown, upload?: { fields: Record<string, unknown>, content: Uint8Array }, query?: Record<string, string | number | undefined | null>, auth?: "required" | "optional", headers?: Record<string, string>, withTag?: boolean, raw?: boolean, origin?: string }} RequestOptions
  */
 
 /** @param {ClientOptions} options */
-export function createClient({ base, token = null, userAgent, fetch: send = globalThis.fetch }) {
+export function createClient({ base, token = null, userAgent, indexRoot, fetch: send = globalThis.fetch }) {
   const root = base.replace(/\/+$/, "");
   // Whether the API's last answer said this agent's person wants its key (afile-escrow: wanted).
   let escrowWanted = false;
@@ -132,6 +132,9 @@ export function createClient({ base, token = null, userAgent, fetch: send = glob
     request("POST", path, { upload: { fields, content }, auth: "required", headers: { "Idempotency-Key": key } });
 
   return {
+    origin: root,
+    indexRoot,
+    itemsRevision: () => request("GET", "/v1/items", { query: { limit: 1, revision_only: 1 }, auth: "required" }),
     /** The API asked for this agent's key for its person (PUT /v1/me/escrow), on its last answer. */
     get escrowWanted() {
       return escrowWanted;

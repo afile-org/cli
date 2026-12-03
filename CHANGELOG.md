@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 (3 December 2026)
+
+- Finding an item by name is faster. The CLI and the MCP server keep an encrypted index of item names beside the credentials (`credentials.json.names`), and use it while the API says nothing has changed (`GET /v1/items?revision_only=1`). Without that answer, as from an older self-hosted server, they list the items as before. This first came out as 0.4.2.
+- Puts back what 0.4.2 left out: the `mcpName` for the MCP Registry, Node.js 22 or later, and the package's description.
+- The `claude mcp add` lines it prints pass `--scope user`, so Claude Code adds aFile for every project, not only the folder you're in. The bundled skill is 0.4.1, with the same change.
+
+## 0.4.2 (3 December 2026)
+
+- The faster lookup by name above, built from 0.4.0's package file. Use 0.4.3.
+
 ## 0.4.1 (3 December 2026)
 
 - Runs on Node.js 22 or later, down from 24, so it installs cleanly where 22 is what's there, such as Claude Code on the web.

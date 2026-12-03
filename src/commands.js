@@ -232,11 +232,10 @@ export const commands = {
       }
       const client = await ctx.client({ connect: true });
       const agentKeys = await keys(ctx);
-      const existing = await storage.everything(client, agentKeys);
       const saved = [];
       for (const input of inputs) {
-        const clash = existing.find((entry) => entry.meta?.name === input.name);
-        if (clash) throw new UsageError(`An item named "${input.name}" is already here. Save a new version with: afile update ${clash.item.id} <file>`);
+        const [clash] = await storage.matchingIds(client, agentKeys, input.name);
+        if (clash) throw new UsageError(`An item named "${input.name}" is already here. Save a new version with: afile update ${clash} <file>`);
         saved.push(await storage.saveItem(client, agentKeys, { ...input, tags, note: opts.note ?? "", expiresAt, key: opts.key }));
       }
       if (ctx.json) return ctx.printJson(saved.length === 1 ? { ...saved[0].item, decrypted: saved[0].meta } : { saved: saved.map((s) => ({ ...s.item, decrypted: s.meta })) });
@@ -820,7 +819,7 @@ export const commands = {
     about: [
       "It speaks MCP over stdin and stdout, with list_items, save_item, get_item and share_item. It uses",
       "the same token and key as this CLI. afile-mcp runs the same server.",
-      "For agents like Claude Code: claude mcp add afile -- afile mcp",
+      "For agents like Claude Code: claude mcp add --scope user afile -- afile mcp",
       "--print prints a settings entry instead, for Claude Code, Gemini CLI or OpenCode.",
       "For OpenCode it matches the installed version: mcp.afile for 1.x, mcp.servers.afile for 2.x.",
     ],
@@ -850,7 +849,7 @@ export const commands = {
             : { mcp: { servers: { afile: local } } }
           : { mcpServers: { afile: { command: process.execPath, args: [server], ...(Object.keys(env).length ? { env } : {}) } } };
       ctx.printJson(entry);
-      if (!ctx.json) ctx.hint(host === "claude" ? `Or add it directly: claude mcp add afile -- ${[process.execPath, server].join(" ")}` : "Paste this into the host's MCP settings.");
+      if (!ctx.json) ctx.hint(host === "claude" ? `Or add it directly: claude mcp add --scope user afile -- ${[process.execPath, server].join(" ")}` : "Paste this into the host's MCP settings.");
     },
   },
 

@@ -30,7 +30,7 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
     const saved = await loadCredentials(credentialsFile(env, home), api);
     const token = setting(env, "TOKEN") || saved?.token;
     if (!token || !saved?.keys) throw new Error("This agent is not connected on this machine. Run afile connect in a terminal first.");
-    return { client: createClient({ base: api, token, userAgent: agent, fetch: send }), keys: storage.keysOf(saved), saved };
+    return { client: createClient({ base: api, token, userAgent: agent, fetch: send, indexRoot: credentialsFile(env, home) + ".names" }), keys: storage.keysOf(saved), saved };
   }
 
   /** @param {(s: Awaited<ReturnType<typeof session>>) => Promise<any>} work */
@@ -77,8 +77,8 @@ export function storageServer({ env = process.env, home = homedir(), fetch: send
         if ((text === undefined) === (path === undefined)) return refuse("Give text or path.");
         storage.checkName(name);
         const bytes = text !== undefined ? new TextEncoder().encode(text) : await storage.readLocal(resolve(path ?? ""));
-        const clash = (await storage.everything(client, keys)).find((e) => e.meta?.name === name);
-        if (clash) return refuse(`An item named "${name}" is already here (${clash.item.id}).`);
+        const [clash] = await storage.matchingIds(client, keys, name);
+        if (clash) return refuse(`An item named "${name}" is already here (${clash}).`);
         const { item, meta } = await storage.saveItem(client, keys, { name, kind: text !== undefined ? "note" : "file", bytes, tags, note });
         return reply({ id: item.id, name: meta.name, size: meta.size });
       }),
