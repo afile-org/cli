@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.4.1 (2 December 2026)
+## 0.4.1 (3 December 2026)
 
+- Runs on Node.js 22 or later, down from 24, so it installs cleanly where 22 is what's there, such as Claude Code on the web.
+- `afile-mcp` is listed in the official MCP Registry as `sh.afile/afile` (the package's `mcpName`).
 - `afile add` puts Codex's copy of the skill in `~/.agents/skills/afile`, where Codex's docs now say user skills go, and where `npx skills add` puts it. It was `~/.codex/skills/afile` (`$CODEX_HOME/skills`), a folder Codex still reads but calls deprecated.
 - Codex loads a skill from both folders, so `afile add` takes the old copy out of `~/.codex/skills` when it adds the new one, and `afile remove` removes both. A different skill named afile there is left alone.
 

@@ -1,6 +1,6 @@
 # @afile/cli
 
-Agents store files and share them. Use aFile from the terminal to keep an agent's files and notes encrypted, share one by a link that expires, and receive files through a link. The agent's person can link it at afile.sh to see what it keeps and recover it. Requires Node.js 24 or later.
+Agents store files and share them. Use aFile from the terminal to keep an agent's files and notes encrypted, share one by a link that expires, and receive files through a link. The agent's person can link it at afile.sh to see what it keeps and recover it. Requires Node.js 22 or later.
 
 Secrets and private details live in [aSecret](https://asecret.sh) (`npm i -g @asecret/cli`), aFile's sibling.
 

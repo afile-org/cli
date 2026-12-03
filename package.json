@@ -1,7 +1,8 @@
 {
   "name": "@afile/cli",
   "version": "0.4.1",
-  "description": "Agents store files and share them: files and notes, encrypted. aFile's command-line tools and local MCP server.",
+  "description": "Agents store files and share them: files and notes, encrypted, shared by link. aFile's command-line tools and local MCP server.",
+  "mcpName": "sh.afile/afile",
   "type": "module",
   "bin": {
     "afile": "bin/afile.js",
@@ -24,7 +25,7 @@
     "start": "node bin/afile.js"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=22"
   },
   "keywords": [
     "cli",
